@@ -4,7 +4,8 @@ use gpui_kit::{
     *,
 };
 
-use crate::sidebar::{ Page, Sidebar };
+use crate::{ sidebar::{ Page, Sidebar } };
+
 #[derive(Default)]
 struct MainWindow {
     selected: Page,
@@ -12,13 +13,21 @@ struct MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = self.selected;
+        let content = match self.selected {
+            Page::General => crate::page::general::render().into_any_element(),
+            Page::Monitors => crate::page::monitors::render().into_any_element(),
+            Page::Decoration => crate::page::decoration::render().into_any_element(),
+            Page::Animations => crate::page::animations::render().into_any_element(),
+            Page::Keybinds => crate::page::keybinds::render().into_any_element(),
+            Page::Input => crate::page::input::render().into_any_element(),
+            Page::Workspaces => crate::page::workspaces::render().into_any_element(),
+        };
         let on_select = cx.entity().downgrade();
         h_flex()
             .size_full()
             .items_start()
             .child(
-                Sidebar::new(selected, move |page, cx| {
+                Sidebar::new(self.selected, move |page, cx| {
                     on_select
                         .update(cx, |this, cx| {
                             this.selected = page;
@@ -34,7 +43,7 @@ impl Render for MainWindow {
                     .bg(cx.theme().background)
                     .p_6()
                     .gap_2()
-                    .child(div().text_2xl().font_semibold().child(selected.label()))
+                    .child(div().text_2xl().font_semibold().child(content))
                     .child("Hyprland configuration")
             )
     }
