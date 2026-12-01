@@ -1,0 +1,58 @@
+use gpui_kit::{
+    base::{ StyledExt as _, h_flex, v_flex },
+    component::{ ActiveTheme, Theme, ThemeMode },
+    *,
+};
+
+use crate::sidebar::{ Page, Sidebar };
+#[derive(Default)]
+struct MainWindow {
+    selected: Page,
+}
+
+impl Render for MainWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.selected;
+        let on_select = cx.entity().downgrade();
+        h_flex()
+            .size_full()
+            .items_start()
+            .child(
+                Sidebar::new(selected, move |page, cx| {
+                    on_select
+                        .update(cx, |this, cx| {
+                            this.selected = page;
+                            cx.notify();
+                        })
+                        .ok();
+                })
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .h_full()
+                    .bg(cx.theme().background)
+                    .p_6()
+                    .gap_2()
+                    .child(div().text_2xl().font_semibold().child(selected.label()))
+                    .child("Hyprland configuration")
+            )
+    }
+}
+pub fn run() {
+    gpui_kit::application().run(|cx| {
+        gpui_kit::init(cx);
+        Theme::change(ThemeMode::Dark, None, cx);
+
+        let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
+        let option = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        };
+        gpui_kit
+            ::open_window(option, cx, |_, cx| { cx.new(|_| MainWindow::default()) })
+            .expect("Failed to open window");
+
+        cx.activate(true);
+    });
+}
