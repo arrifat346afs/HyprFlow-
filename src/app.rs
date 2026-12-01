@@ -6,9 +6,9 @@ use gpui_kit::{
 
 use crate::{ sidebar::{ Page, Sidebar } };
 
-#[derive(Default)]
 struct MainWindow {
     selected: Page,
+    decoration: crate::page::decoration::DecorationState,
 }
 
 impl Render for MainWindow {
@@ -16,7 +16,8 @@ impl Render for MainWindow {
         let content = match self.selected {
             Page::General => crate::page::general::render().into_any_element(),
             Page::Monitors => crate::page::monitors::render().into_any_element(),
-            Page::Decoration => crate::page::decoration::render().into_any_element(),
+            Page::Decoration =>
+                crate::page::decoration::render(&self.decoration, cx).into_any_element(),
             Page::Animations => crate::page::animations::render().into_any_element(),
             Page::Keybinds => crate::page::keybinds::render().into_any_element(),
             Page::Input => crate::page::input::render().into_any_element(),
@@ -59,7 +60,12 @@ pub fn run() {
             ..Default::default()
         };
         gpui_kit
-            ::open_window(option, cx, |_, cx| { cx.new(|_| MainWindow::default()) })
+            ::open_window(option, cx, |_, cx| {
+                cx.new(|cx| MainWindow {
+                    selected: Page::default(),
+                    decoration: crate::page::decoration::DecorationState::new(cx),
+                })
+            })
             .expect("Failed to open window");
 
         cx.activate(true);
