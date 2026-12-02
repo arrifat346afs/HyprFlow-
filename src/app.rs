@@ -9,12 +9,13 @@ use crate::{ sidebar::{ Page, Sidebar } };
 struct MainWindow {
     selected: Page,
     decoration: crate::page::decoration::DecorationState,
+    general: crate::page::general::GeneralState,
 }
 
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.selected {
-            Page::General => crate::page::general::render().into_any_element(),
+            Page::General => crate::page::general::render(&self.general, cx).into_any_element(),
             Page::Monitors => crate::page::monitors::render().into_any_element(),
             Page::Decoration =>
                 crate::page::decoration::render(&self.decoration, cx).into_any_element(),
@@ -63,7 +64,14 @@ pub fn run() {
             ::open_window(option, cx, |_, cx| {
                 cx.new(|cx| MainWindow {
                     selected: Page::default(),
-                    decoration: crate::page::decoration::DecorationState::new(cx),
+                    decoration: crate::page::decoration::DecorationState::new(
+                        &crate::page::decoration::DecorationConfig::default(),
+                        cx
+                    ),
+                    general: crate::page::general::GeneralState::new(
+                        &crate::page::general::GeneralConfig::default(),
+                        cx
+                    ),
                 })
             })
             .expect("Failed to open window");
