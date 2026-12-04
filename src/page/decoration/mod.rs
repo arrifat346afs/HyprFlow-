@@ -1,11 +1,11 @@
-use gpui_kit::{ base::slider::SliderState, * };
-use gpui_kit::component::*;
-use gpui_kit::component::switch::Switch;
 use super::page_layout;
-
-use crate::components::slider::{ create_slider, slider_row };
+use crate::components::slider::{create_slider, slider_row};
 use crate::components::switch::switch_row;
 use crate::config::decoration::DecorationConfig;
+use crate::config::manager::write_config;
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::*;
+use gpui_kit::{base::slider::SliderState, *};
 
 pub struct DecorationState {
     rounding: Entity<SliderState>,
@@ -36,6 +36,38 @@ impl DecorationState {
             active_opacity: create_slider(0.0, 1.0, config.active_opacity, 0.01, cx),
             inactive_opacity: create_slider(0.0, 1.0, config.inactive_opacity, 0.01, cx),
         }
+    }
+    pub fn to_config(&self, cx: &App) -> DecorationConfig {
+        DecorationConfig {
+            rounding: self.rounding.read(cx).value().start(),
+            blur: self.blur,
+            blur_size: self.blur_size.read(cx).value().start().round() as u32,
+            blur_passes: self.blur_passes.read(cx).value().start().round() as u32,
+            blur_vibrancy: self.blur_vibrancy.read(cx).value().start(),
+            blur_noise: self.blur_noise.read(cx).value().start(),
+            blur_ignore_opacity: self.blur_ignore_opacity,
+            blur_new_optimizations: self.blur_new_optimizations,
+            shadows: self.shadows,
+            active_opacity: self.active_opacity.read(cx).value().start(),
+            inactive_opacity: self.inactive_opacity.read(cx).value().start(),
+        }
+    }
+
+    pub fn save(&self, cx: &App) -> std::io::Result<()> {
+        let config = self.to_config(cx);
+        let lua = config.to_lua();
+        write_config("decoration.lua", &lua)
+    }
+    pub fn slider(&self) -> Vec<Entity<SliderState>> {
+        vec![
+            self.rounding.clone(),
+            self.blur_size.clone(),
+            self.blur_passes.clone(),
+            self.blur_vibrancy.clone(),
+            self.blur_noise.clone(),
+            self.active_opacity.clone(),
+            self.inactive_opacity.clone(),
+        ]
     }
 }
 
@@ -75,10 +107,12 @@ pub fn render(
             ))
             .child(switch_row(
                 "Shadows",
-                Switch::new("shadows").checked(state.shadows).on_change(on_shadows),
+                Switch::new("shadows")
+                    .checked(state.shadows)
+                    .on_change(on_shadows),
             ))
             .child(slider_row("Active opacity", &state.active_opacity, cx))
-            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx))
+            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx)),
     )
 }
 /*  */
