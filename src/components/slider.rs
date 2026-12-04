@@ -33,7 +33,7 @@ pub fn slider_row(label: &str, state: &Entity<SliderState>, cx: &App) -> impl In
                         .flex_shrink_0()
                         .whitespace_nowrap()
                         .text_right()
-                        .child(format!("{:.2}", value))
+                        .child(format!("{:.3}", value))
                 )
         )
 }

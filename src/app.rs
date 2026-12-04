@@ -1,15 +1,18 @@
 use gpui_kit::{
-    base::{ StyledExt as _, h_flex, v_flex },
-    component::{ ActiveTheme, Theme, ThemeMode },
-    *,
+    base::{ StyledExt as _, h_flex, v_flex }, component::{ ActiveTheme, Theme, ThemeMode }, prelude::FluentBuilder, *,
 };
-
+use crate::config::setup;
+// use gpui_kit::*;
+// use gpui_kit::component::*;
+use gpui_kit::component::button::*;
 use crate::{ sidebar::{ Page, Sidebar } };
 
-struct MainWindow {
+pub struct MainWindow {
     selected: Page,
     decoration: crate::page::decoration::DecorationState,
     general: crate::page::general::GeneralState,
+    configured: bool,
+    setup_error: Option<String>,
 }
 
 impl Render for MainWindow {
@@ -17,8 +20,27 @@ impl Render for MainWindow {
         let content = match self.selected {
             Page::General => crate::page::general::render(&self.general, cx).into_any_element(),
             Page::Monitors => crate::page::monitors::render().into_any_element(),
-            Page::Decoration =>
-                crate::page::decoration::render(&self.decoration, cx).into_any_element(),
+            Page::Decoration => crate::page::decoration::render(
+                &self.decoration,
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.blur = *checked;
+                    cx.notify();
+                }),
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.blur_ignore_opacity = *checked;
+                    cx.notify();
+                }),
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.blur_new_optimizations = *checked;
+                    cx.notify();
+                }),
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.shadows = *checked;
+                    cx.notify();
+                }),
+                cx,
+            )
+            .into_any_element(),
             Page::Animations => crate::page::animations::render().into_any_element(),
             Page::Keybinds => crate::page::keybinds::render().into_any_element(),
             Page::Input => crate::page::input::render().into_any_element(),
@@ -46,10 +68,51 @@ impl Render for MainWindow {
                     .p_6()
                     .gap_2()
                     .child(div().text_2xl().font_semibold().child(content))
+                    .child(self.render_setup_button(cx))
                     .child("Hyprland configuration")
             )
     }
+    
 }
+
+impl MainWindow {
+    fn handle_setup(&mut self, cx: &mut Context<Self>) {
+        match setup::setup() {
+            Ok(()) => {
+                self.configured = setup::is_configured();
+                self.setup_error = None;
+            }
+            Err(error) => {
+                self.setup_error = Some(error.to_string());
+            }
+        }
+
+        cx.notify();
+    }
+    fn render_setup_button(
+    &self,
+    cx: &mut Context<Self>,
+) -> impl IntoElement {
+    h_flex()
+        .w_full()
+        .justify_end()
+        .p_4()
+        .when(!self.configured, |this| {
+            this.child(
+                Button::new("setup-config")
+                    .label("Setup Configuration")
+                    .primary()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.handle_setup(cx);
+                    })),
+            )
+        })
+}
+}
+
+
+
+
 pub fn run() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
@@ -65,13 +128,16 @@ pub fn run() {
                 cx.new(|cx| MainWindow {
                     selected: Page::default(),
                     decoration: crate::page::decoration::DecorationState::new(
-                        &crate::page::decoration::DecorationConfig::default(),
+                        &crate::config::decoration::DecorationConfig::default(),
                         cx
                     ),
                     general: crate::page::general::GeneralState::new(
                         &crate::page::general::GeneralConfig::default(),
                         cx
                     ),
+
+                    configured: setup::is_configured(),
+                    setup_error: None,
                 })
             })
             .expect("Failed to open window");

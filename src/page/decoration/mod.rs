@@ -1,59 +1,84 @@
 use gpui_kit::{ base::slider::SliderState, * };
 use gpui_kit::component::*;
+use gpui_kit::component::switch::Switch;
 use super::page_layout;
 
 use crate::components::slider::{ create_slider, slider_row };
+use crate::components::switch::switch_row;
+use crate::config::decoration::DecorationConfig;
 
 pub struct DecorationState {
     rounding: Entity<SliderState>,
-    blur: Entity<SliderState>,
-    shadows: Entity<SliderState>,
+    pub blur: bool,
+    blur_size: Entity<SliderState>,
+    blur_passes: Entity<SliderState>,
+    blur_vibrancy: Entity<SliderState>,
+    blur_noise: Entity<SliderState>,
+    pub blur_ignore_opacity: bool,
+    pub blur_new_optimizations: bool,
+    pub shadows: bool,
     active_opacity: Entity<SliderState>,
     inactive_opacity: Entity<SliderState>,
-}
-
-pub struct DecorationConfig {
-    pub rounding: f32,
-    pub blur: f32,
-    pub shadows: f32,
-    pub active_opacity: f32,
-    pub inactive_opacity: f32,
-}
-
-impl Default for DecorationConfig {
-    fn default() -> Self {
-        Self {
-            rounding: 10.0,
-            blur: 1.0,
-            shadows: 1.0,
-            active_opacity: 1.0,
-            inactive_opacity: 0.9,
-        }
-    }
 }
 
 impl DecorationState {
     pub fn new(config: &DecorationConfig, cx: &mut App) -> Self {
         Self {
             rounding: create_slider(0.0, 30.0, config.rounding, 1.0, cx),
-            blur: create_slider(0.0, 1.0, config.blur, 1.0, cx),
-            shadows: create_slider(0.0, 1.0, config.shadows, 1.0, cx),
+            blur: config.blur,
+            blur_size: create_slider(1.0, 20.0, config.blur_size as f32, 1.0, cx),
+            blur_passes: create_slider(1.0, 10.0, config.blur_passes as f32, 1.0, cx),
+            blur_vibrancy: create_slider(0.0, 1.0, config.blur_vibrancy, 0.01, cx),
+            blur_noise: create_slider(0.0, 1.0, config.blur_noise, 0.005, cx),
+            blur_ignore_opacity: config.blur_ignore_opacity,
+            blur_new_optimizations: config.blur_new_optimizations,
+            shadows: config.shadows,
             active_opacity: create_slider(0.0, 1.0, config.active_opacity, 0.01, cx),
             inactive_opacity: create_slider(0.0, 1.0, config.inactive_opacity, 0.01, cx),
         }
     }
 }
 
-pub fn render(state: &DecorationState, cx: &App) -> impl IntoElement {
+pub fn render(
+    state: &DecorationState,
+    on_blur: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    on_blur_ignore_opacity: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    on_blur_new_optimizations: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    on_shadows: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> impl IntoElement {
     page_layout(
         "Decoration",
         "Customize window appearance.",
         v_flex()
             .gap_2()
             .child(slider_row("Rounding", &state.rounding, cx))
-            .child(slider_row("Blur", &state.blur, cx))
-            .child(slider_row("Shadows", &state.shadows, cx))
+            .child(switch_row(
+                "Blur",
+                Switch::new("blur").checked(state.blur).on_change(on_blur),
+            ))
+            .child(slider_row("Blur size", &state.blur_size, cx))
+            .child(slider_row("Blur passes", &state.blur_passes, cx))
+            .child(slider_row("Blur vibrancy", &state.blur_vibrancy, cx))
+            .child(slider_row("Blur noise", &state.blur_noise, cx))
+            .child(switch_row(
+                "Blur ignore opacity",
+                Switch::new("blur-ignore-opacity")
+                    .checked(state.blur_ignore_opacity)
+                    .on_change(on_blur_ignore_opacity),
+            ))
+            .child(switch_row(
+                "Blur new optimizations",
+                Switch::new("blur-new-optimizations")
+                    .checked(state.blur_new_optimizations)
+                    .on_change(on_blur_new_optimizations),
+            ))
+            .child(switch_row(
+                "Shadows",
+                Switch::new("shadows").checked(state.shadows).on_change(on_shadows),
+            ))
             .child(slider_row("Active opacity", &state.active_opacity, cx))
             .child(slider_row("Inactive opacity", &state.inactive_opacity, cx))
     )
 }
+/*  */
