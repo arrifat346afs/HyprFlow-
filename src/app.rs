@@ -1,14 +1,14 @@
 use crate::config::setup;
 use gpui_kit::component::slider::SliderEvent;
 use gpui_kit::{
-    base::{StyledExt as _, h_flex, v_flex},
-    component::{ActiveTheme, Theme, ThemeMode},
+    base::{ StyledExt as _, h_flex, v_flex },
+    component::{ ActiveTheme, Theme, ThemeMode },
     prelude::FluentBuilder,
     *,
 };
 // use gpui_kit::*;
 // use gpui_kit::component::*;
-use crate::sidebar::{Page, Sidebar};
+use crate::sidebar::{ Page, Sidebar };
 use gpui_kit::component::button::*;
 
 pub struct MainWindow {
@@ -24,27 +24,29 @@ impl Render for MainWindow {
         let content = match self.selected {
             Page::General => crate::page::general::render(&self.general, cx).into_any_element(),
             Page::Monitors => crate::page::monitors::render().into_any_element(),
-            Page::Decoration => crate::page::decoration::render(
-                &self.decoration,
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.blur = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.blur_ignore_opacity = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.blur_new_optimizations = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.shadows = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx,
-            )
-            .into_any_element(),
+            Page::Decoration =>
+                crate::page::decoration
+                    ::render(
+                        &self.decoration,
+                        cx.listener(|this, checked: &bool, _, cx| {
+                            this.decoration.blur = *checked;
+                            this.save_decoration(cx);
+                        }),
+                        cx.listener(|this, checked: &bool, _, cx| {
+                            this.decoration.blur_ignore_opacity = *checked;
+                            this.save_decoration(cx);
+                        }),
+                        cx.listener(|this, checked: &bool, _, cx| {
+                            this.decoration.blur_new_optimizations = *checked;
+                            this.save_decoration(cx);
+                        }),
+                        cx.listener(|this, checked: &bool, _, cx| {
+                            this.decoration.shadows = *checked;
+                            this.save_decoration(cx);
+                        }),
+                        cx
+                    )
+                    .into_any_element(),
             Page::Animations => crate::page::animations::render().into_any_element(),
             Page::Keybinds => crate::page::keybinds::render().into_any_element(),
             Page::Input => crate::page::input::render().into_any_element(),
@@ -54,14 +56,16 @@ impl Render for MainWindow {
         h_flex()
             .size_full()
             .items_start()
-            .child(Sidebar::new(self.selected, move |page, cx| {
-                on_select
-                    .update(cx, |this, cx| {
-                        this.selected = page;
-                        cx.notify();
-                    })
-                    .ok();
-            }))
+            .child(
+                Sidebar::new(self.selected, move |page, cx| {
+                    on_select
+                        .update(cx, |this, cx| {
+                            this.selected = page;
+                            cx.notify();
+                        })
+                        .ok();
+                })
+            )
             .child(
                 v_flex()
                     .flex_1()
@@ -71,7 +75,7 @@ impl Render for MainWindow {
                     .gap_2()
                     .child(div().text_2xl().font_semibold().child(content))
                     .child(self.render_setup_button(cx))
-                    .child("Hyprland configuration"),
+                    .child("Hyprland configuration")
             )
     }
 }
@@ -91,14 +95,35 @@ impl MainWindow {
         }
         cx.notify();
     }
+    fn save_general(&mut self, cx: &mut Context<Self>) {
+        if self.configured {
+            match self.general.save(cx) {
+                Ok(()) => {
+                    self.setup_error = None;
+                }
+                Err(error) => {
+                    self.setup_error = Some(error.to_string());
+                    eprintln!("Failed to save general:{error}")
+                }
+            }
+        }
+    }
     fn subscribe_decoration_sliders(&mut self, cx: &mut Context<Self>) {
         for slider in self.decoration.slider() {
             cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
                 if matches!(event, SliderEvent::Change(_)) {
                     this.save_decoration(cx);
                 }
-            })
-            .detach();
+            }).detach();
+        }
+    }
+    fn subscribe_general_sliders(&mut self, cx: &mut Context<Self>) {
+        for slider in self.general.slider() {
+            cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
+                if matches!(event, SliderEvent::Change(_)) {
+                    this.save_general(cx);
+                }
+            }).detach();
         }
     }
 
@@ -125,9 +150,11 @@ impl MainWindow {
                     Button::new("setup-config")
                         .label("Setup Configuration")
                         .primary()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.handle_setup(cx);
-                        })),
+                        .on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.handle_setup(cx);
+                            })
+                        )
                 )
             })
     }
@@ -143,32 +170,34 @@ pub fn run() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..Default::default()
         };
-        gpui_kit::open_window(option, cx, |_, cx| {
-            cx.new(|cx| {
-                let mut main_window = MainWindow {
-                    selected: Page::default(),
+        gpui_kit
+            ::open_window(option, cx, |_, cx| {
+                cx.new(|cx| {
+                    let mut main_window = MainWindow {
+                        selected: Page::default(),
 
-                    decoration: crate::page::decoration::DecorationState::new(
-                        &crate::config::decoration::DecorationConfig::default(),
-                        cx,
-                    ),
+                        decoration: crate::page::decoration::DecorationState::new(
+                            &crate::config::decoration::DecorationConfig::default(),
+                            cx
+                        ),
 
-                    general: crate::page::general::GeneralState::new(
-                        &crate::page::general::GeneralConfig::default(),
-                        cx,
-                    ),
+                        general: crate::page::general::GeneralState::new(
+                            &crate::config::general::GeneralConfig::default(),
+                            cx
+                        ),
 
-                    configured: setup::is_configured(),
+                        configured: setup::is_configured(),
 
-                    setup_error: None,
-                };
+                        setup_error: None,
+                    };
 
-                main_window.subscribe_decoration_sliders(cx);
+                    main_window.subscribe_decoration_sliders(cx);
+                    main_window.subscribe_general_sliders(cx);
 
-                main_window
+                    main_window
+                })
             })
-        })
-        .expect("Failed to open window");
+            .expect("Failed to open window");
 
         cx.activate(true);
     });
