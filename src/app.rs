@@ -111,7 +111,7 @@ impl MainWindow {
     fn subscribe_decoration_sliders(&mut self, cx: &mut Context<Self>) {
         for slider in self.decoration.slider() {
             cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
-                if matches!(event, SliderEvent::Change(_)) {
+                if matches!(event, SliderEvent::Release(_)) {
                     this.save_decoration(cx);
                 }
             }).detach();
@@ -120,7 +120,7 @@ impl MainWindow {
     fn subscribe_general_sliders(&mut self, cx: &mut Context<Self>) {
         for slider in self.general.slider() {
             cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
-                if matches!(event, SliderEvent::Change(_)) {
+                if matches!(event, SliderEvent::Release(_)) {
                     this.save_general(cx);
                 }
             }).detach();

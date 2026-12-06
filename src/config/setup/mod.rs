@@ -44,6 +44,7 @@ pub fn create_config_files() -> io::Result<()> {
     create_config_file("decoration.lua", "-- Hyprflow decoration settings\n")?;
 
     create_config_file("keybinds.lua", "-- Hyprflow keybind settings\n")?;
+    create_config_file("animations.lua", "--hyprflow animations settings\n")?;
 
     Ok(())
 }
@@ -54,6 +55,7 @@ pub fn create_init_file() -> io::Result<()> {
         require("hyprflow.decoration")
         require("hyprflow.general")
         require("hyprflow.keybinds")
+        require("hyprflow.animations")
         "#;
 
     create_config_file("init.lua", content)?;
@@ -93,14 +95,15 @@ pub fn is_configured() -> bool {
 
     let files = ["init.lua", "general.lua", "decoration.lua", "keybinds.lua"];
 
-    let files_exist = files.iter().all(|file| { directory.join(file).is_file() });
+    let files_exist = files.iter().all(|file| {
+        directory.join(file).is_file()
+    });
 
-    let main_config = main_config();
-
-    let registered = fs
-        ::read_to_string(main_config)
+    let registered = fs::read_to_string(main_config())
         .map(|content| {
-            content.lines().any(|line| { line.trim() == r#"require("hyprflow.init")"# })
+            content.lines().any(|line| {
+                line.trim() == r#"require("hyprflow.init")"#
+            })
         })
         .unwrap_or(false);
 

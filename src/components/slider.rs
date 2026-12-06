@@ -1,15 +1,10 @@
+
 use gpui_kit::*;
 use gpui_kit::component::*;
-use gpui_kit::component::slider::{ Slider, SliderState };
 
-pub fn create_slider(
-    min: f32,
-    max: f32,
-    value: f32,
-    step: f32,
-    cx: &mut App
-) -> Entity<SliderState> {
-    cx.new(|_| { SliderState::new().min(min).max(max).default_value(value).step(step) })
+use gpui_kit::base::slider::{ Slider, SliderIndicator, SliderState, SliderTrack, SliderThumb };
+pub fn create_slider(min: f32, max: f32, value: f32, step: f32, cx: &mut App) -> Entity<SliderState> {
+    cx.new(|_| SliderState::new().min(min).max(max).default_value(value).step(step))
 }
 
 pub fn slider_row(label: &str, state: &Entity<SliderState>, cx: &App) -> impl IntoElement {
@@ -36,4 +31,72 @@ pub fn slider_row(label: &str, state: &Entity<SliderState>, cx: &App) -> impl In
                         .child(format!("{:.3}", value))
                 )
         )
+}
+
+pub fn custom_slider(
+    id: &'static str,
+    state: &Entity<SliderState>,
+    cx: &mut App
+) -> impl IntoElement {
+    let slider = state.read(cx);
+    let value = slider.value().start();
+    let min = slider.min_value();
+    let max = slider.max_value();
+
+    let percentage = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) } else { 0.0 };
+    let decrease = state.clone();
+    let increase = state.clone();
+
+    let accent = rgb(0xdfbfc8);
+    let track = rgb(0x625c60);
+
+    div()
+        .id(id)
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap_3()
+        .w_full()
+        .child(
+            div()
+                .id("decrease")
+                .cursor_pointer()
+                .child("-")
+                .on_click(move |_, window, cx| {
+                    decrease.update(cx, |state: &mut SliderState, cx| {
+                        state.step_thumb(false, -state.step_value(), window, cx);
+                    });
+                })
+        )
+        .child(
+            Slider::new(state)
+                .accessibility_label(id)
+                .flex_1()
+                .h(px(28.0))
+                .child(
+                    SliderTrack::new(state)
+                        .relative()
+                        .w_full()
+                        .h_full()
+                        .child(
+                            SliderIndicator::new(state)
+                                .relative()
+                                .w_full()
+                                .h_full()
+                                .child(
+                                    div().absolute().top(px(6.0)).w_full().h(px(16.0)).rounded_full().bg(track)
+                                )
+                                .child(div().absolute().top(px(6.0)).w(relative(percentage)).h(px(16.0)).rounded_full().bg(accent))
+                                .child(
+                                    SliderThumb::new(state)
+                                        .absolute().top(px(2.0)).left(relative(percentage)).ml(-px(3.0)).w(px(6.0)).h(px(24.0)).rounded(px(3.0)).bg(accent).border_2().border_color(rgb(0x252323))
+                                )
+                        )
+                )
+        )
+        .child(div().id("increase").cursor_pointer().child("+").on_click(move |_, window, cx|{
+            increase.update(cx, |state: &mut SliderState, cx|{
+                state.step_thumb(false, state.step_value(), window, cx);
+            });
+        }))
 }

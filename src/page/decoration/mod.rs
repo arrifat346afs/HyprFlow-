@@ -1,11 +1,12 @@
 use super::page_layout;
-use crate::components::slider::{create_slider, slider_row};
+
+use crate::components::slider::{ create_slider, custom_slider };
 use crate::components::switch::switch_row;
 use crate::config::decoration::DecorationConfig;
 use crate::config::manager::write_config;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
-use gpui_kit::{base::slider::SliderState, *};
+use gpui_kit::{ base::slider::SliderState, * };
 
 pub struct DecorationState {
     rounding: Entity<SliderState>,
@@ -66,7 +67,7 @@ impl DecorationState {
             self.blur_vibrancy.clone(),
             self.blur_noise.clone(),
             self.active_opacity.clone(),
-            self.inactive_opacity.clone(),
+            self.inactive_opacity.clone()
         ]
     }
 }
@@ -77,42 +78,43 @@ pub fn render(
     on_blur_ignore_opacity: impl Fn(&bool, &mut Window, &mut App) + 'static,
     on_blur_new_optimizations: impl Fn(&bool, &mut Window, &mut App) + 'static,
     on_shadows: impl Fn(&bool, &mut Window, &mut App) + 'static,
-    cx: &App,
+    cx: &mut App
 ) -> impl IntoElement {
     page_layout(
         "Decoration",
         "Customize window appearance.",
         v_flex()
             .gap_2()
-            .child(slider_row("Rounding", &state.rounding, cx))
-            .child(switch_row(
-                "Blur",
-                Switch::new("blur").checked(state.blur).on_change(on_blur),
-            ))
-            .child(slider_row("Blur size", &state.blur_size, cx))
-            .child(slider_row("Blur passes", &state.blur_passes, cx))
-            .child(slider_row("Blur vibrancy", &state.blur_vibrancy, cx))
-            .child(slider_row("Blur noise", &state.blur_noise, cx))
-            .child(switch_row(
-                "Blur ignore opacity",
-                Switch::new("blur-ignore-opacity")
-                    .checked(state.blur_ignore_opacity)
-                    .on_change(on_blur_ignore_opacity),
-            ))
-            .child(switch_row(
-                "Blur new optimizations",
-                Switch::new("blur-new-optimizations")
-                    .checked(state.blur_new_optimizations)
-                    .on_change(on_blur_new_optimizations),
-            ))
-            .child(switch_row(
-                "Shadows",
-                Switch::new("shadows")
-                    .checked(state.shadows)
-                    .on_change(on_shadows),
-            ))
-            .child(slider_row("Active opacity", &state.active_opacity, cx))
-            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx)),
+            .child(custom_slider("Rounding", &state.rounding, cx))
+            .child(switch_row("Blur", Switch::new("blur").checked(state.blur).on_change(on_blur)))
+            .child(custom_slider("Blur size", &state.blur_size, cx))
+            .child(custom_slider("Blur passes", &state.blur_passes, cx))
+            .child(custom_slider("Blur vibrancy", &state.blur_vibrancy, cx))
+            .child(custom_slider("Blur noise", &state.blur_noise, cx))
+            .child(
+                switch_row(
+                    "Blur ignore opacity",
+                    Switch::new("blur-ignore-opacity")
+                        .checked(state.blur_ignore_opacity)
+                        .on_change(on_blur_ignore_opacity)
+                )
+            )
+            .child(
+                switch_row(
+                    "Blur new optimizations",
+                    Switch::new("blur-new-optimizations")
+                        .checked(state.blur_new_optimizations)
+                        .on_change(on_blur_new_optimizations)
+                )
+            )
+            .child(
+                switch_row(
+                    "Shadows",
+                    Switch::new("shadows").checked(state.shadows).on_change(on_shadows)
+                )
+            )
+            .child(custom_slider("Active opacity", &state.active_opacity, cx))
+            .child(custom_slider("Inactive opacity", &state.inactive_opacity, cx))
     )
 }
 /*  */
