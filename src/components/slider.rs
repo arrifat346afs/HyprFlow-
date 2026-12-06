@@ -7,7 +7,7 @@ pub fn create_slider(min: f32, max: f32, value: f32, step: f32, cx: &mut App) ->
     cx.new(|_| SliderState::new().min(min).max(max).default_value(value).step(step))
 }
 
-pub fn slider_row(label: &str, state: &Entity<SliderState>, cx: &App) -> impl IntoElement {
+pub fn slider_row(label: &'static str, state: &Entity<SliderState>, cx: &App) -> impl IntoElement {
     let value = state.read(cx).value().start();
 
     h_flex()
@@ -21,14 +21,14 @@ pub fn slider_row(label: &str, state: &Entity<SliderState>, cx: &App) -> impl In
             h_flex()
                 .gap_3()
                 .items_center()
-                .child(Slider::new(state).w(px(180.0)))
+                .child(div().w(px(180.0)).child(custom_slider(label, state, cx)))
                 .child(
                     div()
                         .w(px(70.0))
                         .flex_shrink_0()
                         .whitespace_nowrap()
                         .text_right()
-                        .child(format!("{:.3}", value))
+                        .child(format!("{value:.3}").trim_end_matches('0').trim_end_matches('.').to_string())
                 )
         )
 }
@@ -36,7 +36,7 @@ pub fn slider_row(label: &str, state: &Entity<SliderState>, cx: &App) -> impl In
 pub fn custom_slider(
     id: &'static str,
     state: &Entity<SliderState>,
-    cx: &mut App
+    cx: &App
 ) -> impl IntoElement {
     let slider = state.read(cx);
     let value = slider.value().start();
@@ -44,8 +44,8 @@ pub fn custom_slider(
     let max = slider.max_value();
 
     let percentage = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) } else { 0.0 };
-    let decrease = state.clone();
-    let increase = state.clone();
+    // let decrease = state.clone();
+    // let increase = state.clone();
 
     let accent = rgb(0xdfbfc8);
     let track = rgb(0x625c60);
@@ -57,17 +57,17 @@ pub fn custom_slider(
         .items_start()
         .gap_3()
         .w_full()
-        .child(
-            div()
-                .id("decrease")
-                .cursor_pointer()
-                .child("-")
-                .on_click(move |_, window, cx| {
-                    decrease.update(cx, |state: &mut SliderState, cx| {
-                        state.step_thumb(false, -state.step_value(), window, cx);
-                    });
-                })
-        )
+        // .child(
+        //     div()
+        //         .id("decrease")
+        //         .cursor_pointer()
+        //         .child("-")
+        //         .on_click(move |_, window, cx| {
+        //             decrease.update(cx, |state: &mut SliderState, cx| {
+        //                 state.step_thumb(false, -state.step_value(), window, cx);
+        //             });
+        //         })
+        // )
         .child(
             Slider::new(state)
                 .accessibility_label(id)
@@ -94,9 +94,9 @@ pub fn custom_slider(
                         )
                 )
         )
-        .child(div().id("increase").cursor_pointer().child("+").on_click(move |_, window, cx|{
-            increase.update(cx, |state: &mut SliderState, cx|{
-                state.step_thumb(false, state.step_value(), window, cx);
-            });
-        }))
+        // .child(div().id("increase").cursor_pointer().child("+").on_click(move |_, window, cx|{
+        //     increase.update(cx, |state: &mut SliderState, cx|{
+        //         state.step_thumb(false, state.step_value(), window, cx);
+        //     });
+        // }))
 }

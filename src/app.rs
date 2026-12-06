@@ -11,6 +11,8 @@ use gpui_kit::{
 use crate::sidebar::{ Page, Sidebar };
 use gpui_kit::component::button::*;
 
+gpui_kit::assets::icon_assets!(SidebarIcons, [Settings2, Monitor, Palette, Play, Keyboard, MousePointer2, LayoutGrid]);
+
 pub struct MainWindow {
     selected: Page,
     decoration: crate::page::decoration::DecorationState,
@@ -113,6 +115,8 @@ impl MainWindow {
             cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
                 if matches!(event, SliderEvent::Release(_)) {
                     this.save_decoration(cx);
+                } else {
+                    cx.notify();
                 }
             }).detach();
         }
@@ -123,6 +127,7 @@ impl MainWindow {
                 if matches!(event, SliderEvent::Release(_)) {
                     this.save_general(cx);
                 }
+                cx.notify();
             }).detach();
         }
     }
@@ -161,7 +166,7 @@ impl MainWindow {
 }
 
 pub fn run() {
-    gpui_kit::application().run(|cx| {
+    gpui_kit::application().with_assets(SidebarIcons).run(|cx| {
         gpui_kit::init(cx);
         Theme::change(ThemeMode::Dark, None, cx);
 
