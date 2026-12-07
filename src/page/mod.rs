@@ -36,31 +36,3 @@ pub fn setting_row(label: &'static str, value: &'static str) -> impl IntoElement
         .child(label)
         .child(value)
 }
-
-pub fn setting_card(
-    title: &'static str,
-    description: &'static str,
-    content: impl IntoElement,
-    cx: &App,
-) -> impl IntoElement {
-    v_flex()
-        .w_full()
-        .gap_5()
-        .p_5()
-        .rounded_xl()
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().group_box)
-        .child(
-            v_flex()
-                .gap_1()
-                .child(div().text_lg().font_semibold().child(title))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(description),
-                ),
-        )
-        .child(content)
-}

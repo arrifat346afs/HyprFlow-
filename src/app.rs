@@ -1,4 +1,5 @@
 use crate::config::setup;
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::slider::SliderEvent;
 use gpui_kit::{
@@ -27,6 +28,9 @@ gpui_kit::assets::icon_assets!(
 
 pub struct MainWindow {
     selected: Page,
+    animations: crate::page::animations::AnimationsState,
+    animation_load_error: Option<String>,
+    animation_error: Option<String>,
     decoration: crate::page::decoration::DecorationState,
     general: crate::page::general::GeneralState,
     configured: bool,
@@ -36,7 +40,7 @@ pub struct MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.selected {
-            Page::General => crate::page::general::render(&self.general, cx).into_any_element(),
+            Page::General => crate::page::general::render(&self.general, self.decoration.rounding_value(cx), cx).into_any_element(),
             Page::Monitors => crate::page::monitors::render(cx).into_any_element(),
             Page::Decoration => crate::page::decoration::render(
                 &self.decoration,
@@ -59,7 +63,22 @@ impl Render for MainWindow {
                 cx,
             )
             .into_any_element(),
-            Page::Animations => crate::page::animations::render(cx).into_any_element(),
+            Page::Animations => crate::page::animations::render(
+                &self.animations,
+                cx.listener(
+                    |this, action: &crate::page::animations::AnimationAction, window, cx| {
+                        if this.animations.apply(action.clone(), window, cx) {
+                            this.save_animations(cx);
+                        } else {
+                            cx.notify();
+                        }
+                    },
+                ),
+                self.animation_load_error.as_deref(),
+                self.animation_error.as_deref(),
+                cx,
+            )
+            .into_any_element(),
             Page::Keybinds => crate::page::keybinds::render(cx).into_any_element(),
             Page::Input => crate::page::input::render(cx).into_any_element(),
             Page::Workspaces => crate::page::workspaces::render(cx).into_any_element(),
@@ -90,6 +109,81 @@ impl Render for MainWindow {
 }
 
 impl MainWindow {
+    fn save_animations(&mut self, cx: &mut Context<Self>) {
+        if self.animation_load_error.is_some() {
+            return;
+        }
+        if !self.configured {
+            if let Err(error) = setup::setup() {
+                self.animation_error = Some(error.to_string());
+                cx.notify();
+                return;
+            }
+            self.configured = setup::is_configured();
+            if !self.configured {
+                self.animation_error = Some("HyprFlow setup did not complete.".into());
+                cx.notify();
+                return;
+            }
+        }
+        if self.configured {
+            match self.animations.to_config(cx).save() {
+                Ok(()) => {
+                    self.animation_error = match std::process::Command::new("hyprctl")
+                        .arg("reload")
+                        .output()
+                    {
+                        Ok(output) if output.status.success() => None,
+                        Ok(output) => {
+                            let detail = if output.stderr.is_empty() { &output.stdout } else { &output.stderr };
+                            Some(format!("Saved, but Hyprland reload failed: {}", String::from_utf8_lossy(detail).trim()))
+                        }
+                        Err(error) => Some(format!("Saved, but Hyprland reload failed: {error}")),
+                    };
+                }
+                Err(error) => {
+                    self.animation_error = Some(error.to_string());
+                    eprintln!("Failed to save animations: {error}");
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn subscribe_animation_sliders(&mut self, cx: &mut Context<Self>) {
+        for slider in self.animations.sliders() {
+            cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
+                if matches!(event, SliderEvent::Release(_)) {
+                    this.save_animations(cx);
+                } else {
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
+    }
+
+    fn subscribe_animation_styles(&mut self, cx: &mut Context<Self>) {
+        for (index, input) in self.animations.styles.iter().enumerate() {
+            cx.subscribe(input, move |this, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                    let style = input.read(cx).value().trim().to_string();
+                    if !crate::config::animations::valid_style(&style) {
+                        this.animation_error = Some(
+                            "Style can contain letters, numbers, spaces, hyphens, and %.".into(),
+                        );
+                        cx.notify();
+                        return;
+                    }
+                    this.animations.config.animations[index].style =
+                        if style.is_empty() { None } else { Some(style) };
+                    this.save_animations(cx);
+                }
+            })
+            .detach();
+        }
+    }
+
     fn save_decoration(&mut self, cx: &mut Context<Self>) {
         if self.configured {
             match self.decoration.save(cx) {
@@ -182,10 +276,25 @@ pub fn run() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             ..Default::default()
         };
-        gpui_kit::open_window(option, cx, |_, cx| {
+        gpui_kit::open_window(option, cx, |window, cx| {
             cx.new(|cx| {
+                let (animation_config, animation_load_error) =
+                    match crate::config::animations::AnimationsConfig::load() {
+                        Ok(config) => (config, None),
+                        Err(error) => (
+                            crate::config::animations::AnimationsConfig::default(),
+                            Some(error.to_string()),
+                        ),
+                    };
                 let mut main_window = MainWindow {
                     selected: Page::default(),
+                    animations: crate::page::animations::AnimationsState::new(
+                        animation_config,
+                        window,
+                        cx,
+                    ),
+                    animation_load_error,
+                    animation_error: None,
 
                     decoration: crate::page::decoration::DecorationState::new(
                         &crate::config::decoration::DecorationConfig::default(),
@@ -204,6 +313,8 @@ pub fn run() {
 
                 main_window.subscribe_decoration_sliders(cx);
                 main_window.subscribe_general_sliders(cx);
+                main_window.subscribe_animation_sliders(cx);
+                main_window.subscribe_animation_styles(cx);
 
                 main_window
             })

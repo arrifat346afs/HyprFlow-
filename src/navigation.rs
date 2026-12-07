@@ -19,7 +19,7 @@ impl Page {
             Self::Animations => "Animations",
             Self::Keybinds => "Keybinds",
             Self::Input => "Input",
-            Self::Workspaces => "Workspaces",
+            Self::Workspaces => "Layout",
         }
     }
 }

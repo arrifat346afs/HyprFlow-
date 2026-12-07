@@ -1,4 +1,5 @@
-use super::{page_layout, setting_card};
+use crate::components::card::SettingCard;
+use super::page_layout;
 
 use crate::components::slider::{create_slider, slider_row};
 use crate::components::switch::switch_row;
@@ -23,6 +24,10 @@ pub struct DecorationState {
 }
 
 impl DecorationState {
+    pub fn rounding_value(&self, cx: &App) -> f32 {
+        self.rounding.read(cx).value().start()
+    }
+
     pub fn new(config: &DecorationConfig, cx: &mut App) -> Self {
         Self {
             rounding: create_slider(0.0, 30.0, config.rounding, 1.0, cx),
@@ -92,17 +97,15 @@ pub fn render(
                     .flex_1()
                     .min_w_0()
                     .gap_5()
-                    .child(setting_card(
+                    .child(SettingCard::new(
                         "Window appearance",
                         "Shape and opacity of windows.",
                         v_flex()
                             .gap_5()
                             .child(slider_row("Rounding", &state.rounding, cx))
                             .child(slider_row("Active opacity", &state.active_opacity, cx))
-                            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx)),
-                        cx,
-                    ))
-                    .child(setting_card(
+                            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx))))
+                    .child(SettingCard::new(
                         "Shadows",
                         "Window shadow effects.",
                         switch_row(
@@ -110,12 +113,10 @@ pub fn render(
                             Switch::new("shadows")
                                 .checked(state.shadows)
                                 .on_change(on_shadows),
-                        ),
-                        cx,
-                    )),
+                        ))),
             )
             .child(
-                v_flex().flex_1().min_w_0().gap_5().child(setting_card(
+                v_flex().flex_1().min_w_0().gap_5().child(SettingCard::new(
                     "Blur",
                     "Control background blur.",
                     v_flex()
@@ -139,9 +140,7 @@ pub fn render(
                             Switch::new("blur-new-optimizations")
                                 .checked(state.blur_new_optimizations)
                                 .on_change(on_blur_new_optimizations),
-                        )),
-                    cx,
-                )),
+                        )))),
             ),
     )
 }

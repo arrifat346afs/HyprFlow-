@@ -1,12 +1,13 @@
-use super::{page_layout, setting_card, setting_row};
+use crate::components::card::SettingCard;
+use super::{page_layout, setting_row};
 use gpui_kit::component::*;
 use gpui_kit::*;
 
-pub fn render(cx: &App) -> impl IntoElement {
+pub fn render(_cx: &App) -> impl IntoElement {
     page_layout(
         "Keybinds",
         "Manage keyboard shortcuts.",
-        setting_card(
+        SettingCard::new(
             "Shortcuts",
             "Current configuration.",
             v_flex()
@@ -15,8 +16,6 @@ pub fn render(cx: &App) -> impl IntoElement {
                 .child(setting_row("Close window", "SUPER + C"))
                 .child(setting_row("File manager", "SUPER + E"))
                 .child(setting_row("App launcher", "SUPER + R"))
-                .child(setting_row("Toggle floating", "SUPER + V")),
-            cx,
-        ),
+                .child(setting_row("Toggle floating", "SUPER + V"))),
     )
 }

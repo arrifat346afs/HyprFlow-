@@ -59,7 +59,16 @@ pub fn create_init_file() -> io::Result<()> {
         "#;
 
     create_config_file("init.lua", content)?;
+    ensure_animation_import(&hyprflow_dir().join("init.lua"))?;
 
+    Ok(())
+}
+
+fn ensure_animation_import(path: &std::path::Path) -> io::Result<()> {
+    let import = r#"require("hyprflow.animations")"#;
+    if !fs::read_to_string(path)?.lines().any(|line| line.trim() == import) {
+        writeln!(fs::OpenOptions::new().append(true).open(path)?, "\n{import}")?;
+    }
     Ok(())
 }
 
@@ -93,7 +102,7 @@ pub fn register_hyprflow() -> io::Result<()> {
 pub fn is_configured() -> bool {
     let directory = hyprflow_dir();
 
-    let files = ["init.lua", "general.lua", "decoration.lua", "keybinds.lua"];
+    let files = ["init.lua", "general.lua", "decoration.lua", "keybinds.lua", "animations.lua"];
 
     let files_exist = files.iter().all(|file| {
         directory.join(file).is_file()
@@ -107,7 +116,27 @@ pub fn is_configured() -> bool {
         })
         .unwrap_or(false);
 
-    files_exist && registered
+    let animations_loaded = fs::read_to_string(directory.join("init.lua"))
+        .map(|content| content.lines().any(|line| line.trim() == r#"require("hyprflow.animations")"#))
+        .unwrap_or(false);
+
+    files_exist && registered && animations_loaded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repairs_existing_init_without_duplicate_imports() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        fs::write(file.path(), "require(\"hyprflow.general\")\n").unwrap();
+        ensure_animation_import(file.path()).unwrap();
+        ensure_animation_import(file.path()).unwrap();
+        let content = fs::read_to_string(file.path()).unwrap();
+        assert!(content.contains("require(\"hyprflow.general\")"));
+        assert_eq!(content.matches("require(\"hyprflow.animations\")").count(), 1);
+    }
 }
 
 pub fn setup() -> io::Result<()> {

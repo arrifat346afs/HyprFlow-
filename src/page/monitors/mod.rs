@@ -1,12 +1,13 @@
-use super::{page_layout, setting_card, setting_row};
+use crate::components::card::SettingCard;
+use super::{page_layout, setting_row};
 use gpui_kit::component::*;
 use gpui_kit::*;
 
-pub fn render(cx: &App) -> impl IntoElement {
+pub fn render(_cx: &App) -> impl IntoElement {
     page_layout(
         "Monitors",
         "Manage connected displays.",
-        setting_card(
+        SettingCard::new(
             "Display details",
             "Current configuration.",
             v_flex()
@@ -15,8 +16,6 @@ pub fn render(cx: &App) -> impl IntoElement {
                 .child(setting_row("Resolution", "2560x1440"))
                 .child(setting_row("Refresh rate", "100 Hz"))
                 .child(setting_row("Scale", "1.0667"))
-                .child(setting_row("Position", "0x0")),
-            cx,
-        ),
+                .child(setting_row("Position", "0x0"))),
     )
 }

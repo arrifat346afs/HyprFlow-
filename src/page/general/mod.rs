@@ -1,10 +1,11 @@
+use crate::components::card::SettingCard;
 use crate::components::slider::{create_slider, slider_row};
 use crate::config::general::GeneralConfig;
 use crate::config::manager::write_config;
 use gpui_kit::base::slider::SliderState;
 use gpui_kit::{App, Entity, IntoElement, ParentElement, Styled, component::*, div, px};
 
-use super::{page_layout, setting_card};
+use super::page_layout;
 
 pub struct GeneralState {
     pub(crate) inner_gap: Entity<SliderState>,
@@ -41,7 +42,8 @@ impl GeneralState {
     }
 }
 
-pub fn render(state: &GeneralState, cx: &App) -> impl IntoElement {
+pub fn render(state: &GeneralState, rounding: f32, cx: &App) -> impl IntoElement {
+    let config = state.to_config(cx);
     page_layout(
         "General",
         "Configure general window settings.",
@@ -54,31 +56,28 @@ pub fn render(state: &GeneralState, cx: &App) -> impl IntoElement {
                     .flex_1()
                     .min_w_0()
                     .gap_5()
-                    .child(setting_card(
+                    .child(SettingCard::new(
                         "Window spacing",
                         "Control the gaps between tiled windows.",
                         v_flex()
                             .gap_5()
                             .child(slider_row("Inner gap", &state.inner_gap, cx))
-                            .child(slider_row("Outer gap", &state.outer_gap, cx)),
-                        cx,
-                    ))
-                    .child(setting_card(
+                            .child(slider_row("Outer gap", &state.outer_gap, cx))))
+                    .child(SettingCard::new(
                         "Borders",
                         "Configure window borders.",
-                        slider_row("Border size", &state.border_size, cx),
-                        cx,
-                    )),
+                        slider_row("Border size", &state.border_size, cx))),
             )
             .child(
-                v_flex().flex_1().min_w_0().gap_5().child(setting_card(
+                v_flex().flex_1().min_w_0().gap_5().child(SettingCard::new(
                     "Tiling preview",
-                    "A view of a tiled window layout.",
+                    "Updates as you adjust gaps, borders, and rounding.",
                     h_flex()
                         .w_full()
                         .h(px(190.0))
-                        .gap_3()
-                        .p_4()
+                        // Match the existing Lua mapping of these two slider values.
+                        .gap(px(config.outer_gap))
+                        .p(px(config.inner_gap))
                         .rounded_lg()
                         .border_1()
                         .border_color(cx.theme().border)
@@ -87,8 +86,8 @@ pub fn render(state: &GeneralState, cx: &App) -> impl IntoElement {
                             div()
                                 .flex_1()
                                 .h_full()
-                                .rounded_lg()
-                                .border_1()
+                                .rounded(px(rounding))
+                                .border(px(config.border_size))
                                 .border_color(cx.theme().border)
                                 .bg(cx.theme().group_box)
                                 .p_3()
@@ -98,15 +97,13 @@ pub fn render(state: &GeneralState, cx: &App) -> impl IntoElement {
                             div()
                                 .flex_1()
                                 .h_full()
-                                .rounded_lg()
-                                .border_1()
+                                .rounded(px(rounding))
+                                .border(px(config.border_size))
                                 .border_color(cx.theme().border)
                                 .bg(cx.theme().group_box)
                                 .p_3()
                                 .child("Terminal"),
-                        ),
-                    cx,
-                )),
+                        ))),
             ),
     )
 }
