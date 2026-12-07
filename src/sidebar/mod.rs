@@ -1,7 +1,8 @@
-use gpui_kit::*;
-use gpui_kit::component::*;
-use gpui_kit::component::button::*;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::*;
+use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
 
 pub use crate::navigation::Page;
 
@@ -12,10 +13,7 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
-    pub fn new(
-        selected: Page,
-        on_select: impl Fn(Page, &mut App) + 'static,
-    ) -> Self {
+    pub fn new(selected: Page, on_select: impl Fn(Page, &mut App) + 'static) -> Self {
         Self {
             selected,
             on_select: Box::new(on_select),
@@ -24,46 +22,49 @@ impl Sidebar {
 }
 
 impl RenderOnce for Sidebar {
-    fn render(
-        self,
-        _window: &mut Window,
-        cx: &mut App,
-    ) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let items = [
-            (Page::General, "general", IconName::Settings2),
-            (Page::Monitors, "monitors", IconName::Monitor),
-            (Page::Decoration, "decoration", IconName::Palette),
-            (Page::Animations, "animations", IconName::Play),
-            (Page::Keybinds, "keybinds", IconName::Keyboard),
-            (Page::Input, "input", IconName::MousePointer2),
-            (Page::Workspaces, "workspaces", IconName::LayoutGrid),
+            (
+                "CONFIGURATION",
+                Page::General,
+                "general",
+                IconName::Settings2,
+            ),
+            ("", Page::Decoration, "decoration", IconName::Palette),
+            ("", Page::Animations, "animations", IconName::Play),
+            ("SYSTEM", Page::Keybinds, "keybinds", IconName::Keyboard),
+            ("", Page::Monitors, "monitors", IconName::Monitor),
+            ("", Page::Workspaces, "workspaces", IconName::LayoutGrid),
+            ("", Page::Input, "input", IconName::MousePointer2),
         ];
 
         let on_select = std::rc::Rc::new(self.on_select);
 
         v_flex()
-            .w(px(220.0))
+            .w(px(250.0))
             .h_full()
             .justify_start()
             .flex_shrink_0()
             .bg(cx.theme().sidebar)
             .border_r_1()
             .border_color(cx.theme().border)
-            .p_3()
-            .gap_2()
+            .p_4()
+            .gap_1()
             .child(
                 div()
-                    .text_xl()
+                    .text_lg()
                     .font_semibold()
-                    .p_2()
-                    .child("HyprFlow"),
+                    .px_3()
+                    .py_5()
+                    .child("Hyprland Settings"),
             )
-            .children(items.into_iter().map(|(page, id, icon)| {
+            .children(items.into_iter().map(|(heading, page, id, icon)| {
                 let on_select = on_select.clone();
 
                 let button = Button::new(id)
                     .w_full()
                     .justify_start()
+                    .rounded_lg()
                     .accessibility_label(page.label())
                     .child(
                         h_flex()
@@ -71,7 +72,7 @@ impl RenderOnce for Sidebar {
                             .items_center()
                             .gap_3()
                             .child(Icon::new(icon).size_4())
-                            .child(page.label())
+                            .child(page.label()),
                     );
 
                 let button = if self.selected == page {
@@ -80,9 +81,23 @@ impl RenderOnce for Sidebar {
                     button.ghost()
                 };
 
-                button.on_click(move |_, _, cx| {
-                    on_select(page, cx);
-                })
+                v_flex()
+                    .gap_1()
+                    .when(!heading.is_empty(), |this| {
+                        this.child(
+                            div()
+                                .px_3()
+                                .pt_5()
+                                .pb_2()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(heading),
+                        )
+                    })
+                    .child(button.on_click(move |_, _, cx| {
+                        on_select(page, cx);
+                    }))
             }))
     }
 }

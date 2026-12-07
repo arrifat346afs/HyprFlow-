@@ -1,12 +1,12 @@
-use super::page_layout;
+use super::{page_layout, setting_card};
 
-use crate::components::slider::{ create_slider, slider_row };
+use crate::components::slider::{create_slider, slider_row};
 use crate::components::switch::switch_row;
 use crate::config::decoration::DecorationConfig;
 use crate::config::manager::write_config;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
-use gpui_kit::{ base::slider::SliderState, * };
+use gpui_kit::{base::slider::SliderState, *};
 
 pub struct DecorationState {
     rounding: Entity<SliderState>,
@@ -67,7 +67,7 @@ impl DecorationState {
             self.blur_vibrancy.clone(),
             self.blur_noise.clone(),
             self.active_opacity.clone(),
-            self.inactive_opacity.clone()
+            self.inactive_opacity.clone(),
         ]
     }
 }
@@ -78,43 +78,71 @@ pub fn render(
     on_blur_ignore_opacity: impl Fn(&bool, &mut Window, &mut App) + 'static,
     on_blur_new_optimizations: impl Fn(&bool, &mut Window, &mut App) + 'static,
     on_shadows: impl Fn(&bool, &mut Window, &mut App) + 'static,
-    cx: &mut App
+    cx: &mut App,
 ) -> impl IntoElement {
     page_layout(
         "Decoration",
         "Customize window appearance.",
-        v_flex()
-            .gap_2()
-            .child(slider_row("Rounding", &state.rounding, cx))
-            .child(switch_row("Blur", Switch::new("blur").checked(state.blur).on_change(on_blur)))
-            .child(slider_row("Blur size", &state.blur_size, cx))
-            .child(slider_row("Blur passes", &state.blur_passes, cx))
-            .child(slider_row("Blur vibrancy", &state.blur_vibrancy, cx))
-            .child(slider_row("Blur noise", &state.blur_noise, cx))
+        h_flex()
+            .w_full()
+            .items_start()
+            .gap_5()
             .child(
-                switch_row(
-                    "Blur ignore opacity",
-                    Switch::new("blur-ignore-opacity")
-                        .checked(state.blur_ignore_opacity)
-                        .on_change(on_blur_ignore_opacity)
-                )
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_5()
+                    .child(setting_card(
+                        "Window appearance",
+                        "Shape and opacity of windows.",
+                        v_flex()
+                            .gap_5()
+                            .child(slider_row("Rounding", &state.rounding, cx))
+                            .child(slider_row("Active opacity", &state.active_opacity, cx))
+                            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx)),
+                        cx,
+                    ))
+                    .child(setting_card(
+                        "Shadows",
+                        "Window shadow effects.",
+                        switch_row(
+                            "Shadows",
+                            Switch::new("shadows")
+                                .checked(state.shadows)
+                                .on_change(on_shadows),
+                        ),
+                        cx,
+                    )),
             )
             .child(
-                switch_row(
-                    "Blur new optimizations",
-                    Switch::new("blur-new-optimizations")
-                        .checked(state.blur_new_optimizations)
-                        .on_change(on_blur_new_optimizations)
-                )
-            )
-            .child(
-                switch_row(
-                    "Shadows",
-                    Switch::new("shadows").checked(state.shadows).on_change(on_shadows)
-                )
-            )
-            .child(slider_row("Active opacity", &state.active_opacity, cx))
-            .child(slider_row("Inactive opacity", &state.inactive_opacity, cx))
+                v_flex().flex_1().min_w_0().gap_5().child(setting_card(
+                    "Blur",
+                    "Control background blur.",
+                    v_flex()
+                        .gap_5()
+                        .child(switch_row(
+                            "Blur",
+                            Switch::new("blur").checked(state.blur).on_change(on_blur),
+                        ))
+                        .child(slider_row("Blur size", &state.blur_size, cx))
+                        .child(slider_row("Blur passes", &state.blur_passes, cx))
+                        .child(slider_row("Blur vibrancy", &state.blur_vibrancy, cx))
+                        .child(slider_row("Blur noise", &state.blur_noise, cx))
+                        .child(switch_row(
+                            "Blur ignore opacity",
+                            Switch::new("blur-ignore-opacity")
+                                .checked(state.blur_ignore_opacity)
+                                .on_change(on_blur_ignore_opacity),
+                        ))
+                        .child(switch_row(
+                            "Blur new optimizations",
+                            Switch::new("blur-new-optimizations")
+                                .checked(state.blur_new_optimizations)
+                                .on_change(on_blur_new_optimizations),
+                        )),
+                    cx,
+                )),
+            ),
     )
 }
 /*  */
