@@ -1,18 +1,20 @@
 
-
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::*;
 use gpui_kit::*;
 
+
 pub fn render(
     show_form: bool,
-    on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static
+    command_input: &Entity<InputState>,
+    on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let content = if show_form {
         v_flex()
             .gap_3()
             .child("Key: No shortcut recorded")
-            .child("Command: Not entered")
+            .child(Input::new(command_input).aria_label("Command").w_full())
             .child(
                 Button::new("cancel-keybind")
                     .label("Cancel")

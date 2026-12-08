@@ -1,4 +1,5 @@
 use crate::config::setup;
+use gpui_kit::base::input::InputState;
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::slider::SliderEvent;
@@ -33,6 +34,7 @@ pub struct MainWindow {
     configured: bool,
     setup_error: Option<String>,
     show_keybind_form: bool,
+    command_input: Entity<InputState>,
 }
 
 impl Render for MainWindow {
@@ -84,10 +86,11 @@ impl Render for MainWindow {
                         cx
                     )
                     .into_any_element(),
-            Page::Keybinds =>
+            Page::Keybinds => 
                 crate::page::keybinds
                     ::render(
                         self.show_keybind_form,
+                        &self.command_input,
                         cx.listener(|this, show: &bool, _, cx| {
                             this.show_keybind_form = *show;
                             cx.notify();
@@ -339,6 +342,9 @@ pub fn run() {
 
                             configured: setup::is_configured(),
                             show_keybind_form: false,
+                            command_input: cx.new(|cx| {
+                                InputState::new(window, cx).placeholder("eg kitty")
+                            }),
                             setup_error: None,
                         };
 
