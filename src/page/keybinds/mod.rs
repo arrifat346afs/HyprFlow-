@@ -1,21 +1,29 @@
-use crate::components::card::SettingCard;
-use super::{page_layout, setting_row};
+
+
+use gpui_kit::component::button::Button;
 use gpui_kit::component::*;
 use gpui_kit::*;
 
-pub fn render(_cx: &App) -> impl IntoElement {
-    page_layout(
-        "Keybinds",
-        "Manage keyboard shortcuts.",
-        SettingCard::new(
-            "Shortcuts",
-            "Current configuration.",
-            v_flex()
-                .gap_2()
-                .child(setting_row("Open terminal", "SUPER + Q"))
-                .child(setting_row("Close window", "SUPER + C"))
-                .child(setting_row("File manager", "SUPER + E"))
-                .child(setting_row("App launcher", "SUPER + R"))
-                .child(setting_row("Toggle floating", "SUPER + V"))),
-    )
+pub fn render(
+    show_form: bool,
+    on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static
+) -> impl IntoElement {
+    let content = if show_form {
+        v_flex()
+            .gap_3()
+            .child("Key: No shortcut recorded")
+            .child("Command: Not entered")
+            .child(
+                Button::new("cancel-keybind")
+                    .label("Cancel")
+                    .on_click(move |_, window, cx| on_toggle(&false, window, cx))
+            )
+            .into_any_element()
+    } else {
+        Button::new("new keybind")
+            .label("new keybind")
+            .on_click(move |_, window, cx| on_toggle(&true, window, cx))
+            .into_any_element()
+    };
+    super::page_layout("keybind", "manage your keybinds", content)
 }
