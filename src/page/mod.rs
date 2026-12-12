@@ -4,7 +4,7 @@ use gpui_kit::*;
 pub mod animations;
 pub mod decoration;
 pub mod general;
-pub mod input;
+pub mod window_rules;
 pub mod keybinds;
 pub mod monitors;
 pub mod workspaces;

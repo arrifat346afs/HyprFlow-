@@ -6,7 +6,7 @@ pub enum Page {
     Decoration,
     Animations,
     Keybinds,
-    Input,
+    WindowRules,
     Workspaces,
 }
 
@@ -18,7 +18,7 @@ impl Page {
             Self::Decoration => "Decoration",
             Self::Animations => "Animations",
             Self::Keybinds => "Keybinds",
-            Self::Input => "Input",
+            Self::WindowRules => "Window Rules",
             Self::Workspaces => "Layout",
         }
     }

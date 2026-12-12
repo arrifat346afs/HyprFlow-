@@ -1,28 +1,37 @@
 use crate::config::setup;
-use gpui_kit::base::input::InputState;
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::slider::SliderEvent;
 use gpui_kit::{
-    base::{ h_flex, v_flex },
-    component::{ ActiveTheme, Theme, ThemeMode },
+    base::{h_flex, v_flex},
+    component::{ActiveTheme, Theme, ThemeMode},
     prelude::FluentBuilder,
     *,
 };
 // use gpui_kit::*;
 // use gpui_kit::component::*;
-use crate::sidebar::{ Page, Sidebar };
+use crate::page::keybinds::{ActionSource, KeybindAction, KeybindsState};
+use crate::page::monitors::{MonitorAction, MonitorSetting, MonitorsState};
+use crate::sidebar::{Page, Sidebar};
 use gpui_kit::component::button::*;
 
-gpui_kit::assets::icon_assets!(SidebarIcons, [
-    Settings2,
-    Monitor,
-    Palette,
-    Play,
-    Keyboard,
-    MousePointer2,
-    LayoutGrid,
-]);
+gpui_kit::assets::icon_assets!(
+    SidebarIcons,
+    [
+        Settings2,
+        Monitor,
+        Palette,
+        Play,
+        Keyboard,
+        MousePointer2,
+        LayoutGrid,
+        Pencil,
+        Trash,
+        Check,
+        X,
+        Plus,
+    ]
+);
 
 pub struct MainWindow {
     selected: Page,
@@ -33,87 +42,215 @@ pub struct MainWindow {
     general: crate::page::general::GeneralState,
     configured: bool,
     setup_error: Option<String>,
-    show_keybind_form: bool,
-    command_input: Entity<InputState>,
+    keybinds: KeybindsState,
+    monitors: MonitorsState,
+    layout: crate::page::workspaces::LayoutState,
+    window_rules: crate::page::window_rules::WindowRulesState,
 }
 
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.selected {
-            Page::General =>
-                crate::page::general
-                    ::render(&self.general, self.decoration.rounding_value(cx), cx)
-                    .into_any_element(),
-            Page::Monitors => crate::page::monitors::render(cx).into_any_element(),
-            Page::Decoration =>
-                crate::page::decoration
-                    ::render(
-                        &self.decoration,
-                        cx.listener(|this, checked: &bool, _, cx| {
-                            this.decoration.blur = *checked;
-                            this.save_decoration(cx);
-                        }),
-                        cx.listener(|this, checked: &bool, _, cx| {
-                            this.decoration.blur_ignore_opacity = *checked;
-                            this.save_decoration(cx);
-                        }),
-                        cx.listener(|this, checked: &bool, _, cx| {
-                            this.decoration.blur_new_optimizations = *checked;
-                            this.save_decoration(cx);
-                        }),
-                        cx.listener(|this, checked: &bool, _, cx| {
-                            this.decoration.shadows = *checked;
-                            this.save_decoration(cx);
-                        }),
-                        cx
-                    )
-                    .into_any_element(),
-            Page::Animations =>
-                crate::page::animations
-                    ::render(
-                        &self.animations,
-                        cx.listener(
-                            |this, action: &crate::page::animations::AnimationAction, window, cx| {
-                                if this.animations.apply(action.clone(), window, cx) {
-                                    this.save_animations(cx);
-                                } else {
-                                    cx.notify();
-                                }
+            Page::General => {
+                crate::page::general::render(&self.general, self.decoration.rounding_value(cx), cx)
+                    .into_any_element()
+            }
+            Page::Monitors => {
+                crate::page::monitors::render(
+                    &self.monitors,
+                    cx.listener(|this, action: &MonitorAction, _, cx| {
+                        match action {
+                            MonitorAction::Refresh => this.monitors.refresh(),
+                            MonitorAction::Select(name) => {
+                                this.monitors.selected = Some(name.clone())
                             }
-                        ),
-                        self.animation_load_error.as_deref(),
-                        self.animation_error.as_deref(),
-                        cx
-                    )
-                    .into_any_element(),
-            Page::Keybinds => 
-                crate::page::keybinds
-                    ::render(
-                        self.show_keybind_form,
-                        &self.command_input,
-                        cx.listener(|this, show: &bool, _, cx| {
-                            this.show_keybind_form = *show;
+                            MonitorAction::Format(use_model) => {
+                                this.monitors.use_model = *use_model
+                            }
+                            MonitorAction::Open(name, open) => {
+                                this.monitors.open = if *open { Some(name.clone()) } else { None }
+                            }
+                            MonitorAction::Setting(name, setting) => {
+                                if matches!(setting, MonitorSetting::Disabled(true))
+                                    && this
+                                        .monitors
+                                        .monitors
+                                        .iter()
+                                        .filter(|monitor| !monitor.disabled)
+                                        .count()
+                                        <= 1
+                                {
+                                    this.monitors.message =
+                                        Some("At least one output must remain enabled.".into());
+                                    cx.notify();
+                                    return;
+                                }
+                                if let Some(monitor) = this
+                                    .monitors
+                                    .monitors
+                                    .iter()
+                                    .find(|monitor| monitor.name == *name)
+                                {
+                                    let current_mode = format!(
+                                        "{}x{}@{:.2}Hz",
+                                        monitor.width, monitor.height, monitor.refresh_rate
+                                    );
+                                    let mut mode = monitor
+                                        .available_modes
+                                        .iter()
+                                        .find(|candidate| candidate.as_str() == current_mode)
+                                        .cloned()
+                                        .unwrap_or_else(|| "preferred".into());
+                                    let (
+                                        mut x,
+                                        mut y,
+                                        mut scale,
+                                        mut transform,
+                                        mut vrr,
+                                        mut disabled,
+                                    ) = (
+                                        monitor.x,
+                                        monitor.y,
+                                        monitor.scale,
+                                        monitor.transform,
+                                        if this.monitors.on_demand.contains(name) {
+                                            3
+                                        } else if monitor.vrr {
+                                            1
+                                        } else {
+                                            0
+                                        },
+                                        monitor.disabled,
+                                    );
+                                    match setting {
+                                        MonitorSetting::Mode(value) => mode = value.clone(),
+                                        MonitorSetting::Scale(value) => scale = *value,
+                                        MonitorSetting::Transform(value) => transform = *value,
+                                        MonitorSetting::Vrr(value) => vrr = *value,
+                                        MonitorSetting::Disabled(value) => disabled = *value,
+                                        MonitorSetting::Move(dx, dy) => {
+                                            x += dx;
+                                            y += dy;
+                                        }
+                                    }
+                                    this.monitors.message = crate::config::monitors::apply(
+                                        monitor,
+                                        &mode,
+                                        x,
+                                        y,
+                                        scale,
+                                        transform,
+                                        vrr,
+                                        disabled,
+                                        this.monitors.use_model,
+                                    )
+                                    .err()
+                                    .map(|error| format!("Could not update monitor: {error}"));
+                                    if this.monitors.message.is_none() {
+                                        if vrr == 3 {
+                                            this.monitors.on_demand.insert(name.clone());
+                                        } else {
+                                            this.monitors.on_demand.remove(name);
+                                        }
+                                        this.monitors.refresh();
+                                    }
+                                }
+                                this.monitors.open = None;
+                            }
+                        }
+                        cx.notify();
+                    }),
+                    cx,
+                )
+                .into_any_element()
+            }
+            Page::Decoration => crate::page::decoration::render(
+                &self.decoration,
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.blur = *checked;
+                    this.save_decoration(cx);
+                }),
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.blur_ignore_opacity = *checked;
+                    this.save_decoration(cx);
+                }),
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.blur_new_optimizations = *checked;
+                    this.save_decoration(cx);
+                }),
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.decoration.shadows = *checked;
+                    this.save_decoration(cx);
+                }),
+                cx,
+            )
+            .into_any_element(),
+            Page::Animations => crate::page::animations::render(
+                &self.animations,
+                cx.listener(
+                    |this, action: &crate::page::animations::AnimationAction, window, cx| {
+                        if this.animations.apply(action.clone(), window, cx) {
+                            this.save_animations(cx);
+                        } else {
                             cx.notify();
-                        })
-                    )
-                    .into_any_element(),
-            Page::Input => crate::page::input::render(cx).into_any_element(),
-            Page::Workspaces => crate::page::workspaces::render(cx).into_any_element(),
+                        }
+                    },
+                ),
+                self.animation_load_error.as_deref(),
+                self.animation_error.as_deref(),
+                cx,
+            )
+            .into_any_element(),
+            Page::Keybinds => crate::page::keybinds::render(
+                &self.keybinds,
+                cx.listener(|this, action: &KeybindAction, window, cx| {
+                    this.handle_keybind_action(action, window, cx);
+                }),
+                cx,
+            )
+            .into_any_element(),
+            Page::WindowRules => crate::page::window_rules::render(
+                &self.window_rules,
+                cx.listener(|this, action: &crate::page::window_rules::WindowRuleAction, _, cx| {
+                    match action {
+                        crate::page::window_rules::WindowRuleAction::Refresh => this.window_rules.refresh(),
+                        crate::page::window_rules::WindowRuleAction::ToggleMenu => this.window_rules.menu_open = !this.window_rules.menu_open,
+                        crate::page::window_rules::WindowRuleAction::Add(effect) => {
+                            this.window_rules.menu_open = false;
+                            this.window_rules.message = match this.window_rules.active.as_ref() {
+                                Some(active) => crate::config::window_rules::add(active, effect)
+                                    .err().map(|error| format!("Could not add rule: {error}"))
+                                    .or_else(|| Some("Rule saved and Hyprland reloaded.".into())),
+                                None => Some("Refresh the active window before adding a rule.".into()),
+                            };
+                        }
+                    }
+                    cx.notify();
+                }),
+                cx,
+            ).into_any_element(),
+            Page::Workspaces => crate::page::workspaces::render(
+                &self.layout,
+                cx.listener(|this, name: &String, _, cx| this.select_layout(name, cx)),
+                cx,
+            )
+            .into_any_element(),
         };
         let on_select = cx.entity().downgrade();
         h_flex()
             .size_full()
             .items_start()
-            .child(
-                Sidebar::new(self.selected, move |page, cx| {
-                    on_select
-                        .update(cx, |this, cx| {
-                            this.selected = page;
-                            cx.notify();
-                        })
-                        .ok();
-                })
-            )
+            .child(Sidebar::new(self.selected, move |page, cx| {
+                on_select
+                    .update(cx, |this, cx| {
+                        this.selected = page;
+                        if page == Page::Monitors {
+                            this.monitors.refresh();
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+            }))
             .child(
                 v_flex()
                     .flex_1()
@@ -122,12 +259,247 @@ impl Render for MainWindow {
                     .min_w_0()
                     .overflow_y_scrollbar()
                     .child(content)
-                    .child(self.render_setup_button(cx))
+                    .child(self.render_setup_button(cx)),
             )
     }
 }
 
 impl MainWindow {
+    fn select_layout(&mut self, name: &str, cx: &mut Context<Self>) {
+        if !self.configured {
+            if let Err(error) = setup::setup() {
+                self.layout.message = Some(format!("Could not set up HyprFlow: {error}"));
+                cx.notify();
+                return;
+            }
+            self.configured = setup::is_configured();
+            if !self.configured {
+                self.layout.message = Some("HyprFlow setup did not complete.".into());
+                cx.notify();
+                return;
+            }
+        }
+        match crate::config::layouts::save(name) {
+            Ok(()) => {
+                self.layout.selected = Some(name.to_owned());
+                let path = setup::hyprflow_dir().join("layout.lua");
+                self.layout.message = Some(match crate::config::layouts::apply(name) {
+                    Ok(()) => format!("Saved and applied: {}", path.display()),
+                    Err(error) => format!(
+                        "Saved to {}, but could not apply now: {error}",
+                        path.display()
+                    ),
+                });
+            }
+            Err(error) => self.layout.message = Some(format!("Could not save layout: {error}")),
+        }
+        cx.notify();
+    }
+
+    fn handle_keybind_action(
+        &mut self,
+        action: &KeybindAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            KeybindAction::New => {
+                self.keybinds.reset_form(window, cx);
+                self.keybinds.show_form = true;
+                self.keybinds.message = None;
+            }
+            KeybindAction::Refresh => match crate::config::keybinds::list() {
+                Ok(bindings) => {
+                    self.keybinds.reset_form(window, cx);
+                    self.keybinds.bindings = bindings;
+                    self.keybinds.message = None;
+                }
+                Err(error) => {
+                    self.keybinds.message = Some(format!("Could not refresh keybinds: {error}"))
+                }
+            },
+            KeybindAction::Edit(index) => {
+                if let Some(binding) = self.keybinds.bindings.get(*index).cloned() {
+                    self.keybinds.reset_form(window, cx);
+                    self.keybinds.show_form = true;
+                    self.keybinds.editing = Some(*index);
+                    self.keybinds.shortcut = Some(binding.shortcut);
+                    self.keybinds.command.update(cx, |input, cx| {
+                        input.set_value(binding.command.clone(), window, cx)
+                    });
+                    if binding.command.starts_with("noctalia msg ") {
+                        self.keybinds.refresh_actions();
+                        if self
+                            .keybinds
+                            .actions
+                            .iter()
+                            .any(|action| action.command == binding.command)
+                        {
+                            self.keybinds.source = ActionSource::Noctalia;
+                            self.keybinds.selected_command = Some(binding.command);
+                        }
+                    }
+                    self.keybinds.message = None;
+                }
+            }
+            KeybindAction::Delete(index) => {
+                self.keybinds.deleting = if self.keybinds.deleting == Some(*index) {
+                    None
+                } else {
+                    Some(*index)
+                };
+            }
+            KeybindAction::ConfirmDelete(index) => {
+                if self.keybinds.deleting == Some(*index) {
+                    if let Some(binding) = self.keybinds.bindings.get(*index).cloned() {
+                        match crate::config::keybinds::change(&binding, None) {
+                            Ok(()) => {
+                                self.keybinds.reset_form(window, cx);
+                                self.finish_keybind_change("Keybind deleted from keybinds.lua.");
+                            }
+                            Err(error) => {
+                                self.keybinds.message =
+                                    Some(format!("Could not delete keybind: {error}"))
+                            }
+                        }
+                    }
+                }
+            }
+            KeybindAction::Cancel => self.keybinds.reset_form(window, cx),
+            KeybindAction::Record => {
+                self.keybinds.recording = !self.keybinds.recording;
+                self.keybinds.message = None;
+                if self.keybinds.recording {
+                    window.focus(&self.keybinds.focus, cx);
+                }
+            }
+            KeybindAction::Key(event) if self.keybinds.recording => {
+                cx.stop_propagation();
+                if event.keystroke.key.eq_ignore_ascii_case("escape") {
+                    self.keybinds.recording = false;
+                } else if let Some(shortcut) = crate::page::keybinds::shortcut_from_key(event) {
+                    self.keybinds.shortcut = Some(shortcut);
+                    self.keybinds.recording = false;
+                    self.keybinds.message = None;
+                }
+            }
+            KeybindAction::Key(_) => {}
+            KeybindAction::Source(source) => {
+                self.keybinds.source = *source;
+                self.keybinds.message = None;
+                if *source == ActionSource::Noctalia {
+                    self.keybinds.refresh_actions();
+                    self.keybinds.picker_open = true;
+                    if self.keybinds.actions.is_empty() {
+                        self.keybinds.source = ActionSource::Custom;
+                        self.keybinds.picker_open = false;
+                        self.keybinds.message =
+                            Some("Noctalia actions were not found on this system.".into());
+                    }
+                } else {
+                    self.keybinds.picker_open = false;
+                }
+            }
+            KeybindAction::Filter(filter) => self.keybinds.filter = *filter,
+            KeybindAction::SetPicker(open) => {
+                self.keybinds.picker_open = *open;
+                if *open {
+                    self.keybinds.refresh_actions();
+                }
+            }
+            KeybindAction::Choose(command) => {
+                if self
+                    .keybinds
+                    .actions
+                    .iter()
+                    .any(|action| action.command == *command)
+                {
+                    self.keybinds.selected_command = Some(command.clone());
+                    self.keybinds.picker_open = false;
+                    self.keybinds.message = None;
+                    self.keybinds
+                        .search
+                        .update(cx, |input, cx| input.set_value("", window, cx));
+                }
+            }
+            KeybindAction::Add => self.add_keybind(window, cx),
+        }
+        cx.notify();
+    }
+
+    fn add_keybind(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shortcut) = self.keybinds.shortcut.as_deref() else {
+            self.keybinds.message = Some("Record a shortcut first.".into());
+            return;
+        };
+        let command = match self.keybinds.source {
+            ActionSource::Custom => self.keybinds.command.read(cx).value().trim().to_string(),
+            ActionSource::Noctalia => self.keybinds.selected_command.clone().unwrap_or_default(),
+        };
+        if command.is_empty() {
+            self.keybinds.message = Some("Choose a Noctalia action or enter a command.".into());
+            return;
+        }
+        if !self.configured {
+            if let Err(error) = setup::setup() {
+                self.keybinds.message = Some(format!("Could not set up HyprFlow: {error}"));
+                return;
+            }
+            self.configured = setup::is_configured();
+            if !self.configured {
+                self.keybinds.message = Some("HyprFlow setup did not complete.".into());
+                return;
+            }
+        }
+        let result = if let Some(index) = self.keybinds.editing {
+            self.keybinds
+                .bindings
+                .get(index)
+                .map(|binding| crate::config::keybinds::change(binding, Some((shortcut, &command))))
+                .unwrap_or_else(|| {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "The selected keybind is no longer available.",
+                    ))
+                })
+        } else {
+            crate::config::keybinds::add(shortcut, &command)
+        };
+        if let Err(error) = result {
+            self.keybinds.message = Some(format!("Could not save keybind: {error}"));
+            return;
+        }
+        self.keybinds.reset_form(window, cx);
+        self.finish_keybind_change("Keybind saved to keybinds.lua.");
+    }
+
+    fn finish_keybind_change(&mut self, success: &str) {
+        self.keybinds.message = match crate::config::keybinds::list() {
+            Ok(bindings) => {
+                self.keybinds.bindings = bindings;
+                Some(success.into())
+            }
+            Err(error) => Some(format!("Saved, but could not refresh the list: {error}")),
+        };
+        match std::process::Command::new("hyprctl").arg("reload").output() {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => {
+                let detail = if output.stderr.is_empty() {
+                    &output.stdout
+                } else {
+                    &output.stderr
+                };
+                self.keybinds.message = Some(format!(
+                    "Saved, but Hyprland reload failed: {}",
+                    String::from_utf8_lossy(detail).trim()
+                ));
+            }
+            Err(error) => {
+                self.keybinds.message = Some(format!("Saved, but Hyprland reload failed: {error}"))
+            }
+        }
+    }
+
     fn save_animations(&mut self, cx: &mut Context<Self>) {
         if self.animation_load_error.is_some() {
             return;
@@ -148,8 +520,9 @@ impl MainWindow {
         if self.configured {
             match self.animations.to_config(cx).save() {
                 Ok(()) => {
-                    self.animation_error = match
-                        std::process::Command::new("hyprctl").arg("reload").output()
+                    self.animation_error = match std::process::Command::new("hyprctl")
+                        .arg("reload")
+                        .output()
                     {
                         Ok(output) if output.status.success() => None,
                         Ok(output) => {
@@ -158,12 +531,10 @@ impl MainWindow {
                             } else {
                                 &output.stderr
                             };
-                            Some(
-                                format!(
-                                    "Saved, but Hyprland reload failed: {}",
-                                    String::from_utf8_lossy(detail).trim()
-                                )
-                            )
+                            Some(format!(
+                                "Saved, but Hyprland reload failed: {}",
+                                String::from_utf8_lossy(detail).trim()
+                            ))
                         }
                         Err(error) => Some(format!("Saved, but Hyprland reload failed: {error}")),
                     };
@@ -185,7 +556,8 @@ impl MainWindow {
                 } else {
                     cx.notify();
                 }
-            }).detach();
+            })
+            .detach();
         }
     }
 
@@ -196,19 +568,17 @@ impl MainWindow {
                     let style = input.read(cx).value().trim().to_string();
                     if !crate::config::animations::valid_style(&style) {
                         this.animation_error = Some(
-                            "Style can contain letters, numbers, spaces, hyphens, and %.".into()
+                            "Style can contain letters, numbers, spaces, hyphens, and %.".into(),
                         );
                         cx.notify();
                         return;
                     }
-                    this.animations.config.animations[index].style = if style.is_empty() {
-                        None
-                    } else {
-                        Some(style)
-                    };
+                    this.animations.config.animations[index].style =
+                        if style.is_empty() { None } else { Some(style) };
                     this.save_animations(cx);
                 }
-            }).detach();
+            })
+            .detach();
         }
     }
 
@@ -247,7 +617,8 @@ impl MainWindow {
                 } else {
                     cx.notify();
                 }
-            }).detach();
+            })
+            .detach();
         }
     }
     fn subscribe_general_sliders(&mut self, cx: &mut Context<Self>) {
@@ -257,7 +628,8 @@ impl MainWindow {
                     this.save_general(cx);
                 }
                 cx.notify();
-            }).detach();
+            })
+            .detach();
         }
     }
 
@@ -284,80 +656,90 @@ impl MainWindow {
                     Button::new("setup-config")
                         .label("Setup Configuration")
                         .primary()
-                        .on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.handle_setup(cx);
-                            })
-                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.handle_setup(cx);
+                        })),
                 )
             })
     }
 }
 
 pub fn run() {
-    gpui_kit
-        ::application()
-        .with_assets(SidebarIcons)
-        .run(|cx| {
-            gpui_kit::init(cx);
-            Theme::change(ThemeMode::Dark, None, cx);
+    gpui_kit::application().with_assets(SidebarIcons).run(|cx| {
+        gpui_kit::init(cx);
+        Theme::change(ThemeMode::Dark, None, cx);
 
-            let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
-            let option = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            };
-            gpui_kit
-                ::open_window(option, cx, |window, cx| {
-                    cx.new(|cx| {
-                        let (animation_config, animation_load_error) = match
-                            crate::config::animations::AnimationsConfig::load()
-                        {
-                            Ok(config) => (config, None),
-                            Err(error) =>
-                                (
-                                    crate::config::animations::AnimationsConfig::default(),
-                                    Some(error.to_string()),
-                                ),
-                        };
-                        let mut main_window = MainWindow {
-                            selected: Page::default(),
-                            animations: crate::page::animations::AnimationsState::new(
-                                animation_config,
-                                window,
-                                cx
-                            ),
-                            animation_load_error,
-                            animation_error: None,
+        let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
+        let option = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        };
+        gpui_kit::open_window(option, cx, |window, cx| {
+            cx.new(|cx| {
+                let (animation_config, animation_load_error) =
+                    match crate::config::animations::AnimationsConfig::load() {
+                        Ok(config) => (config, None),
+                        Err(error) => (
+                            crate::config::animations::AnimationsConfig::default(),
+                            Some(error.to_string()),
+                        ),
+                    };
+                let mut main_window = MainWindow {
+                    selected: Page::default(),
+                    animations: crate::page::animations::AnimationsState::new(
+                        animation_config,
+                        window,
+                        cx,
+                    ),
+                    animation_load_error,
+                    animation_error: None,
 
-                            decoration: crate::page::decoration::DecorationState::new(
-                                &crate::config::decoration::DecorationConfig::default(),
-                                cx
-                            ),
+                    decoration: crate::page::decoration::DecorationState::new(
+                        &crate::config::decoration::DecorationConfig::default(),
+                        cx,
+                    ),
 
-                            general: crate::page::general::GeneralState::new(
-                                &crate::config::general::GeneralConfig::default(),
-                                cx
-                            ),
+                    general: crate::page::general::GeneralState::new(
+                        &crate::config::general::GeneralConfig::default(),
+                        cx,
+                    ),
 
-                            configured: setup::is_configured(),
-                            show_keybind_form: false,
-                            command_input: cx.new(|cx| {
-                                InputState::new(window, cx).placeholder("eg kitty")
-                            }),
-                            setup_error: None,
-                        };
+                    configured: setup::is_configured(),
+                    keybinds: KeybindsState::new(window, cx),
+                    monitors: MonitorsState::new(),
+                    layout: crate::page::workspaces::LayoutState::new(),
+                    window_rules: crate::page::window_rules::WindowRulesState::new(),
+                    setup_error: None,
+                };
 
-                        main_window.subscribe_decoration_sliders(cx);
-                        main_window.subscribe_general_sliders(cx);
-                        main_window.subscribe_animation_sliders(cx);
-                        main_window.subscribe_animation_styles(cx);
+                main_window.subscribe_decoration_sliders(cx);
+                main_window.subscribe_general_sliders(cx);
+                main_window.subscribe_animation_sliders(cx);
+                main_window.subscribe_animation_styles(cx);
+                cx.subscribe(
+                    &main_window.keybinds.search,
+                    |_, _, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            cx.notify();
+                        }
+                    },
+                )
+                .detach();
+                cx.subscribe(
+                    &main_window.keybinds.list_search,
+                    |_, _, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            cx.notify();
+                        }
+                    },
+                )
+                .detach();
 
-                        main_window
-                    })
-                })
-                .expect("Failed to open window");
+                main_window
+            })
+        })
+        .expect("Failed to open window");
 
-            cx.activate(true);
-        });
+        cx.activate(true);
+    });
 }

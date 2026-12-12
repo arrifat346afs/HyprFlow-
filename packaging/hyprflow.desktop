@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=HyprFlow
+Comment=Configure Hyprland
+Exec=HyprFlow
+Terminal=false
+Categories=Settings;DesktopSettings;
