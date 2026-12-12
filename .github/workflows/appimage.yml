@@ -1,14 +1,16 @@
 name: Build AppImage
 
 on:
-  push:
-    branches: [main, master]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release version/tag (for example, v0.1.0)
+        required: true
+        default: v0.1.0
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   appimage:
@@ -70,3 +72,12 @@ jobs:
           name: HyprFlow-x86_64.AppImage
           path: HyprFlow-x86_64.AppImage
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: HyprFlow ${{ inputs.tag }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: HyprFlow-x86_64.AppImage
