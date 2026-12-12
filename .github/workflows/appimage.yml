@@ -42,7 +42,7 @@ jobs:
           mkdir -p AppDir/usr/bin
           mkdir -p AppDir/usr/share/icons/hicolor/512x512/apps
           cp target/release/HyprFlow AppDir/usr/bin/HyprFlow
-          cp "Glowing Purple H Penguin App Icon.png" \
+          cp packaging/hyprflow.png \
             AppDir/usr/share/icons/hicolor/512x512/apps/hyprflow.png
           chmod +x AppDir/usr/bin/HyprFlow
 
