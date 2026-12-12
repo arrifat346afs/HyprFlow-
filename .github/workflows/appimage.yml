@@ -40,7 +40,10 @@ jobs:
       - name: Prepare AppDir
         run: |
           mkdir -p AppDir/usr/bin
+          mkdir -p AppDir/usr/share/icons/hicolor/512x512/apps
           cp target/release/HyprFlow AppDir/usr/bin/HyprFlow
+          cp "Glowing Purple H Penguin App Icon.png" \
+            AppDir/usr/share/icons/hicolor/512x512/apps/hyprflow.png
           chmod +x AppDir/usr/bin/HyprFlow
 
       - name: Build AppImage
@@ -55,6 +58,7 @@ jobs:
           ./linuxdeploy.AppImage --appimage-extract-and-run \
             --appdir AppDir \
             --executable AppDir/usr/bin/HyprFlow \
+            --icon-file AppDir/usr/share/icons/hicolor/512x512/apps/hyprflow.png \
             --desktop-file packaging/hyprflow.desktop \
             --output appimage
 

@@ -3,5 +3,6 @@ Type=Application
 Name=HyprFlow
 Comment=Configure Hyprland
 Exec=HyprFlow
+Icon=hyprflow
 Terminal=false
 Categories=Settings;DesktopSettings;
