@@ -4,5 +4,6 @@ Name=HyprFlow
 Comment=Configure Hyprland
 Exec=HyprFlow
 Icon=hyprflow
+StartupWMClass=hyprflow
 Terminal=false
 Categories=Settings;DesktopSettings;

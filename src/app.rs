@@ -672,6 +672,11 @@ pub fn run() {
         let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
         let option = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("HyprFlow".into()),
+                ..Default::default()
+            }),
+            app_id: Some("hyprflow".into()),
             ..Default::default()
         };
         gpui_kit::open_window(option, cx, |window, cx| {
