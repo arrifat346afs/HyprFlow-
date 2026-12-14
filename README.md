@@ -54,6 +54,8 @@ cargo build --locked --release
 
 The [Build AppImage workflow](.github/workflows/appimage.yml) runs manually. In GitHub, open **Actions → Build AppImage → Run workflow**, select `main`, and enter a release tag such as `v0.1.1`. After a successful build, the workflow uploads the AppImage as an Actions artifact and attaches it to a GitHub Release.
 
+Each build embeds update information pointing to the latest GitHub Release and publishes a matching `.AppImage.zsync` file. Compatible AppImage managers can use these to discover and download updates. The AppImage also includes a root `.DirIcon` and AppStream metadata with the project's GitHub URL.
+
 ## App icon
 
 The [512×512 packaging icon](packaging/hyprflow.png) is included in the AppImage. The [original icon artwork](Glowing%20Purple%20H%20Penguin%20App%20Icon.png) is also available in the repository.

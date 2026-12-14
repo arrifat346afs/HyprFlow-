@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.arrifat346afs.HyprFlow</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>HyprFlow</name>
+  <summary>Configure Hyprland through a graphical interface</summary>
+  <description>
+    <p>HyprFlow is a desktop settings app for Hyprland, built with Rust and GPUI.</p>
+    <p>Manage window spacing, decorations, animations, keyboard shortcuts, monitors, tiling layouts, and window rules.</p>
+  </description>
+  <launchable type="desktop-id">hyprflow.desktop</launchable>
+  <url type="homepage">https://github.com/arrifat346afs/HyprFlow-</url>
+  <url type="bugtracker">https://github.com/arrifat346afs/HyprFlow-/issues</url>
+  <categories>
+    <category>Settings</category>
+  </categories>
+  <provides>
+    <binary>HyprFlow</binary>
+  </provides>
+</component>

@@ -34,6 +34,8 @@ jobs:
             libxcb1-dev \
             libxkbcommon-x11-dev \
             libvulkan1 \
+            appstream \
+            zsync \
             file
 
       - name: Build release binary
@@ -43,15 +45,20 @@ jobs:
         run: |
           mkdir -p AppDir/usr/bin
           mkdir -p AppDir/usr/share/icons/hicolor/512x512/apps
+          mkdir -p AppDir/usr/share/metainfo
           cp target/release/HyprFlow AppDir/usr/bin/HyprFlow
           cp packaging/hyprflow.png \
             AppDir/usr/share/icons/hicolor/512x512/apps/hyprflow.png
+          cp packaging/hyprflow.png AppDir/.DirIcon
+          cp packaging/io.github.arrifat346afs.HyprFlow.metainfo.xml AppDir/usr/share/metainfo/
           chmod +x AppDir/usr/bin/HyprFlow
 
       - name: Build AppImage
         env:
           ARCH: x86_64
           LDAI_OUTPUT: HyprFlow-x86_64.AppImage
+          LINUXDEPLOY_OUTPUT_VERSION: ${{ inputs.tag }}
+          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-x86_64.AppImage.zsync
         run: |
           curl --fail --location --retry 3 \
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
@@ -65,12 +72,27 @@ jobs:
             --output appimage
 
       - name: Verify AppImage output
-        run: file HyprFlow-x86_64.AppImage
+        env:
+          EXPECTED_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-x86_64.AppImage.zsync
+        run: |
+          file HyprFlow-x86_64.AppImage
+          test -s HyprFlow-x86_64.AppImage.zsync
+          ./HyprFlow-x86_64.AppImage --appimage-updateinformation | grep -Fx "$EXPECTED_UPDATE_INFORMATION"
+          inspection_dir="$(mktemp -d)"
+          trap 'rm -rf "$inspection_dir"' EXIT
+          (cd "$inspection_dir" && "$GITHUB_WORKSPACE/HyprFlow-x86_64.AppImage" --appimage-extract > /dev/null)
+          test ! -L "$inspection_dir/squashfs-root/.DirIcon"
+          cmp packaging/hyprflow.png "$inspection_dir/squashfs-root/.DirIcon"
+          cmp packaging/hyprflow.png "$inspection_dir/squashfs-root/hyprflow.png"
+          test -s "$inspection_dir/squashfs-root/usr/share/metainfo/io.github.arrifat346afs.HyprFlow.metainfo.xml"
+          appstreamcli validate --no-net "$inspection_dir/squashfs-root/usr/share/metainfo/io.github.arrifat346afs.HyprFlow.metainfo.xml"
 
       - uses: actions/upload-artifact@v4
         with:
           name: HyprFlow-x86_64.AppImage
-          path: HyprFlow-x86_64.AppImage
+          path: |
+            HyprFlow-x86_64.AppImage
+            HyprFlow-x86_64.AppImage.zsync
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -80,4 +102,6 @@ jobs:
           name: HyprFlow ${{ inputs.tag }}
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: HyprFlow-x86_64.AppImage
+          files: |
+            HyprFlow-x86_64.AppImage
+            HyprFlow-x86_64.AppImage.zsync
