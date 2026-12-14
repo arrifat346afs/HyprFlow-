@@ -15,8 +15,20 @@ permissions:
 jobs:
   appimage:
     runs-on: ubuntu-22.04
+    env:
+      APPIMAGE_NAME: HyprFlow-${{ inputs.tag }}-x86_64.AppImage
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
+            echo "Release tag must contain only letters, numbers, dots, underscores, plus signs, or hyphens."
+            exit 1
+          fi
+          git check-ref-format "refs/tags/$RELEASE_TAG"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -56,9 +68,9 @@ jobs:
       - name: Build AppImage
         env:
           ARCH: x86_64
-          LDAI_OUTPUT: HyprFlow-x86_64.AppImage
+          LDAI_OUTPUT: ${{ env.APPIMAGE_NAME }}
           LINUXDEPLOY_OUTPUT_VERSION: ${{ inputs.tag }}
-          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-x86_64.AppImage.zsync
+          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-*-x86_64.AppImage.zsync
         run: |
           curl --fail --location --retry 3 \
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
@@ -73,14 +85,14 @@ jobs:
 
       - name: Verify AppImage output
         env:
-          EXPECTED_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-x86_64.AppImage.zsync
+          EXPECTED_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-*-x86_64.AppImage.zsync
         run: |
-          file HyprFlow-x86_64.AppImage
-          test -s HyprFlow-x86_64.AppImage.zsync
-          ./HyprFlow-x86_64.AppImage --appimage-updateinformation | grep -Fx "$EXPECTED_UPDATE_INFORMATION"
+          file "$APPIMAGE_NAME"
+          test -s "$APPIMAGE_NAME.zsync"
+          "./$APPIMAGE_NAME" --appimage-updateinformation | grep -Fx "$EXPECTED_UPDATE_INFORMATION"
           inspection_dir="$(mktemp -d)"
           trap 'rm -rf "$inspection_dir"' EXIT
-          (cd "$inspection_dir" && "$GITHUB_WORKSPACE/HyprFlow-x86_64.AppImage" --appimage-extract > /dev/null)
+          (cd "$inspection_dir" && "$GITHUB_WORKSPACE/$APPIMAGE_NAME" --appimage-extract > /dev/null)
           test ! -L "$inspection_dir/squashfs-root/.DirIcon"
           cmp packaging/hyprflow.png "$inspection_dir/squashfs-root/.DirIcon"
           cmp packaging/hyprflow.png "$inspection_dir/squashfs-root/hyprflow.png"
@@ -89,10 +101,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HyprFlow-x86_64.AppImage
+          name: ${{ env.APPIMAGE_NAME }}
           path: |
-            HyprFlow-x86_64.AppImage
-            HyprFlow-x86_64.AppImage.zsync
+            ${{ env.APPIMAGE_NAME }}
+            ${{ env.APPIMAGE_NAME }}.zsync
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -103,5 +115,5 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            HyprFlow-x86_64.AppImage
-            HyprFlow-x86_64.AppImage.zsync
+            ${{ env.APPIMAGE_NAME }}
+            ${{ env.APPIMAGE_NAME }}.zsync
