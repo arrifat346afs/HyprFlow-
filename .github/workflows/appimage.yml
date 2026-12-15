@@ -16,7 +16,7 @@ jobs:
   appimage:
     runs-on: ubuntu-22.04
     env:
-      APPIMAGE_NAME: HyprFlow-${{ inputs.tag }}-x86_64.AppImage
+      APPIMAGE_NAME: HyprFlow-${{ inputs.tag }}.AppImage
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +70,7 @@ jobs:
           ARCH: x86_64
           LDAI_OUTPUT: ${{ env.APPIMAGE_NAME }}
           LINUXDEPLOY_OUTPUT_VERSION: ${{ inputs.tag }}
-          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-*-x86_64.AppImage.zsync
+          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-*.AppImage.zsync
         run: |
           curl --fail --location --retry 3 \
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
@@ -85,7 +85,7 @@ jobs:
 
       - name: Verify AppImage output
         env:
-          EXPECTED_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-*-x86_64.AppImage.zsync
+          EXPECTED_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|HyprFlow-*.AppImage.zsync
         run: |
           file "$APPIMAGE_NAME"
           test -s "$APPIMAGE_NAME.zsync"
