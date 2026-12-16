@@ -46,17 +46,32 @@ pub struct MainWindow {
     monitors: MonitorsState,
     layout: crate::page::workspaces::LayoutState,
     window_rules: crate::page::window_rules::WindowRulesState,
+    input: crate::page::input::InputSettingsState,
 }
 
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = match self.selected {
-            Page::General => {
-                crate::page::general::render(&self.general, self.decoration.rounding_value(cx), cx)
-                    .into_any_element()
-            }
-            Page::Monitors => {
-                crate::page::monitors::render(
+        let load_error = match self.selected {
+            Page::General => self.general.load_error.clone(),
+            Page::Decoration => self.decoration.load_error.clone(),
+            _ => None,
+        };
+        let content = if let Some(error) = load_error {
+            crate::page::page_layout(
+                self.selected.label(),
+                "Could not load current settings from Hyprland.",
+                div().child(error),
+            )
+            .into_any_element()
+        } else {
+            match self.selected {
+                Page::General => crate::page::general::render(
+                    &self.general,
+                    self.decoration.rounding_value(cx),
+                    cx,
+                )
+                .into_any_element(),
+                Page::Monitors => crate::page::monitors::render(
                     &self.monitors,
                     cx.listener(|this, action: &MonitorAction, _, cx| {
                         match action {
@@ -162,79 +177,124 @@ impl Render for MainWindow {
                     }),
                     cx,
                 )
-                .into_any_element()
-            }
-            Page::Decoration => crate::page::decoration::render(
-                &self.decoration,
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.blur = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.blur_ignore_opacity = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.blur_new_optimizations = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx.listener(|this, checked: &bool, _, cx| {
-                    this.decoration.shadows = *checked;
-                    this.save_decoration(cx);
-                }),
-                cx,
-            )
-            .into_any_element(),
-            Page::Animations => crate::page::animations::render(
-                &self.animations,
-                cx.listener(
-                    |this, action: &crate::page::animations::AnimationAction, window, cx| {
-                        if this.animations.apply(action.clone(), window, cx) {
-                            this.save_animations(cx);
-                        } else {
+                .into_any_element(),
+                Page::Decoration => crate::page::decoration::render(
+                    &self.decoration,
+                    cx.listener(|this, checked: &bool, _, cx| {
+                        this.decoration.blur = *checked;
+                        this.save_decoration("decoration.blur.enabled", cx);
+                    }),
+                    cx.listener(|this, checked: &bool, _, cx| {
+                        this.decoration.blur_ignore_opacity = *checked;
+                        this.save_decoration("decoration.blur.ignore_opacity", cx);
+                    }),
+                    cx.listener(|this, checked: &bool, _, cx| {
+                        this.decoration.blur_new_optimizations = *checked;
+                        this.save_decoration("decoration.blur.new_optimizations", cx);
+                    }),
+                    cx.listener(|this, checked: &bool, _, cx| {
+                        this.decoration.shadows = *checked;
+                        this.save_decoration("decoration.shadow.enabled", cx);
+                    }),
+                    cx,
+                )
+                .into_any_element(),
+                Page::Animations => crate::page::animations::render(
+                    &self.animations,
+                    cx.listener(
+                        |this, action: &crate::page::animations::AnimationAction, window, cx| {
+                            if this.animations.apply(action.clone(), window, cx) {
+                                this.save_animations(cx);
+                            } else {
+                                cx.notify();
+                            }
+                        },
+                    ),
+                    self.animation_load_error.as_deref(),
+                    self.animation_error.as_deref(),
+                    cx,
+                )
+                .into_any_element(),
+                Page::Keybinds => crate::page::keybinds::render(
+                    &self.keybinds,
+                    cx.listener(|this, action: &KeybindAction, window, cx| {
+                        this.handle_keybind_action(action, window, cx);
+                    }),
+                    cx,
+                )
+                .into_any_element(),
+                Page::Input => crate::page::input::render(
+                    &self.input,
+                    cx.listener(
+                        |this, action: &crate::page::input::InputAction, window, cx| {
+                            if matches!(action, crate::page::input::InputAction::Refresh) {
+                                this.input =
+                                    crate::page::input::InputSettingsState::new(window, cx);
+                            } else {
+                                match this.ensure_settings_setup() {
+                                    Ok(()) => {
+                                        this.setup_error = None;
+                                        this.input.apply(action, cx);
+                                    }
+                                    Err(error) => {
+                                        this.input.message = Some(format!(
+                                            "Could not set up input settings: {error}"
+                                        ))
+                                    }
+                                }
+                            }
                             cx.notify();
-                        }
-                    },
-                ),
-                self.animation_load_error.as_deref(),
-                self.animation_error.as_deref(),
-                cx,
-            )
-            .into_any_element(),
-            Page::Keybinds => crate::page::keybinds::render(
-                &self.keybinds,
-                cx.listener(|this, action: &KeybindAction, window, cx| {
-                    this.handle_keybind_action(action, window, cx);
-                }),
-                cx,
-            )
-            .into_any_element(),
-            Page::WindowRules => crate::page::window_rules::render(
-                &self.window_rules,
-                cx.listener(|this, action: &crate::page::window_rules::WindowRuleAction, _, cx| {
-                    match action {
-                        crate::page::window_rules::WindowRuleAction::Refresh => this.window_rules.refresh(),
-                        crate::page::window_rules::WindowRuleAction::ToggleMenu => this.window_rules.menu_open = !this.window_rules.menu_open,
-                        crate::page::window_rules::WindowRuleAction::Add(effect) => {
-                            this.window_rules.menu_open = false;
-                            this.window_rules.message = match this.window_rules.active.as_ref() {
-                                Some(active) => crate::config::window_rules::add(active, effect)
-                                    .err().map(|error| format!("Could not add rule: {error}"))
-                                    .or_else(|| Some("Rule saved and Hyprland reloaded.".into())),
-                                None => Some("Refresh the active window before adding a rule.".into()),
-                            };
-                        }
-                    }
-                    cx.notify();
-                }),
-                cx,
-            ).into_any_element(),
-            Page::Workspaces => crate::page::workspaces::render(
-                &self.layout,
-                cx.listener(|this, name: &String, _, cx| this.select_layout(name, cx)),
-                cx,
-            )
-            .into_any_element(),
+                        },
+                    ),
+                    cx,
+                )
+                .into_any_element(),
+                Page::WindowRules => crate::page::window_rules::render(
+                    &self.window_rules,
+                    cx.listener(
+                        |this, action: &crate::page::window_rules::WindowRuleAction, _, cx| {
+                            match action {
+                                crate::page::window_rules::WindowRuleAction::Refresh => {
+                                    this.window_rules.refresh()
+                                }
+                                crate::page::window_rules::WindowRuleAction::ToggleMenu => {
+                                    this.window_rules.menu_open = !this.window_rules.menu_open
+                                }
+                                crate::page::window_rules::WindowRuleAction::Add(effect) => {
+                                    this.window_rules.menu_open = false;
+                                    this.window_rules.message = match this
+                                        .window_rules
+                                        .active
+                                        .as_ref()
+                                    {
+                                        Some(active) => {
+                                            crate::config::window_rules::add(active, effect)
+                                                .err()
+                                                .map(|error| format!("Could not add rule: {error}"))
+                                                .or_else(|| {
+                                                    Some("Rule saved and Hyprland reloaded.".into())
+                                                })
+                                        }
+                                        None => Some(
+                                            "Refresh the active window before adding a rule."
+                                                .into(),
+                                        ),
+                                    };
+                                }
+                            }
+                            cx.notify();
+                        },
+                    ),
+                    cx,
+                )
+                .into_any_element(),
+                Page::Workspaces => crate::page::workspaces::render(
+                    &self.layout,
+                    cx.listener(|this, name: &String, _, cx| this.select_layout(name, cx)),
+                    cx,
+                )
+                .into_any_element(),
+            }
         };
         let on_select = cx.entity().downgrade();
         h_flex()
@@ -258,6 +318,19 @@ impl Render for MainWindow {
                     .bg(cx.theme().background)
                     .min_w_0()
                     .overflow_y_scrollbar()
+                    .when(matches!(self.selected, Page::General | Page::Decoration), |this| this.child(
+                        h_flex().justify_end().px_8().pt_4().child(
+                            Button::new("refresh-current-settings").label("Refresh settings").on_click(cx.listener(|this, _, _, cx| {
+                                match this.selected {
+                                    Page::General => { this.general = crate::page::general::GeneralState::load(cx); this.subscribe_general_sliders(cx); }
+                                    Page::Decoration => { this.decoration = crate::page::decoration::DecorationState::load(cx); this.subscribe_decoration_sliders(cx); }
+                                    _ => {}
+                                }
+                                this.setup_error = None;
+                                cx.notify();
+                            }))
+                        )
+                    ))
                     .child(content)
                     .child(self.render_setup_button(cx)),
             )
@@ -582,38 +655,46 @@ impl MainWindow {
         }
     }
 
-    fn save_decoration(&mut self, cx: &mut Context<Self>) {
-        if self.configured {
-            match self.decoration.save(cx) {
-                Ok(()) => {
-                    self.setup_error = None;
-                }
-                Err(error) => {
-                    self.setup_error = Some(error.to_string());
-                    eprintln!("Failed to save the decoration: {error}");
-                }
+    fn ensure_settings_setup(&mut self) -> std::io::Result<()> {
+        if !self.configured {
+            setup::setup()?;
+            self.configured = setup::is_configured();
+            if !self.configured {
+                return Err(std::io::Error::other("HyprFlow setup did not complete"));
             }
+        }
+        Ok(())
+    }
+
+    fn save_decoration(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.setup_error = self
+            .ensure_settings_setup()
+            .and_then(|()| self.decoration.save(key, cx))
+            .err()
+            .map(|error| error.to_string());
+        if self.setup_error.is_some() {
+            self.decoration = crate::page::decoration::DecorationState::load(cx);
+            self.subscribe_decoration_sliders(cx);
         }
         cx.notify();
     }
-    fn save_general(&mut self, cx: &mut Context<Self>) {
-        if self.configured {
-            match self.general.save(cx) {
-                Ok(()) => {
-                    self.setup_error = None;
-                }
-                Err(error) => {
-                    self.setup_error = Some(error.to_string());
-                    eprintln!("Failed to save general:{error}")
-                }
-            }
+    fn save_general(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.setup_error = self
+            .ensure_settings_setup()
+            .and_then(|()| self.general.save(key, cx))
+            .err()
+            .map(|error| error.to_string());
+        if self.setup_error.is_some() {
+            self.general = crate::page::general::GeneralState::load(cx);
+            self.subscribe_general_sliders(cx);
         }
+        cx.notify();
     }
     fn subscribe_decoration_sliders(&mut self, cx: &mut Context<Self>) {
-        for slider in self.decoration.slider() {
-            cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
+        for (key, slider) in self.decoration.slider() {
+            cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
                 if matches!(event, SliderEvent::Release(_)) {
-                    this.save_decoration(cx);
+                    this.save_decoration(key, cx);
                 } else {
                     cx.notify();
                 }
@@ -622,10 +703,10 @@ impl MainWindow {
         }
     }
     fn subscribe_general_sliders(&mut self, cx: &mut Context<Self>) {
-        for slider in self.general.slider() {
-            cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
+        for (key, slider) in self.general.slider() {
+            cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
                 if matches!(event, SliderEvent::Release(_)) {
-                    this.save_general(cx);
+                    this.save_general(key, cx);
                 }
                 cx.notify();
             })
@@ -651,6 +732,10 @@ impl MainWindow {
             .w_full()
             .justify_end()
             .p_4()
+            .gap_3()
+            .when_some(self.setup_error.clone(), |this, error| {
+                this.child(div().text_sm().child(error))
+            })
             .when(!self.configured, |this| {
                 this.child(
                     Button::new("setup-config")
@@ -699,21 +784,16 @@ pub fn run() {
                     animation_load_error,
                     animation_error: None,
 
-                    decoration: crate::page::decoration::DecorationState::new(
-                        &crate::config::decoration::DecorationConfig::default(),
-                        cx,
-                    ),
+                    decoration: crate::page::decoration::DecorationState::load(cx),
 
-                    general: crate::page::general::GeneralState::new(
-                        &crate::config::general::GeneralConfig::default(),
-                        cx,
-                    ),
+                    general: crate::page::general::GeneralState::load(cx),
 
                     configured: setup::is_configured(),
                     keybinds: KeybindsState::new(window, cx),
                     monitors: MonitorsState::new(),
                     layout: crate::page::workspaces::LayoutState::new(),
                     window_rules: crate::page::window_rules::WindowRulesState::new(),
+                    input: crate::page::input::InputSettingsState::new(window, cx),
                     setup_error: None,
                 };
 

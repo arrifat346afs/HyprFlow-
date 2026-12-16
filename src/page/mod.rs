@@ -4,9 +4,10 @@ use gpui_kit::*;
 pub mod animations;
 pub mod decoration;
 pub mod general;
-pub mod window_rules;
+pub mod input;
 pub mod keybinds;
 pub mod monitors;
+pub mod window_rules;
 pub mod workspaces;
 
 pub fn page_layout(
@@ -25,14 +26,4 @@ pub fn page_layout(
                 .child(div().text_base().child(description)),
         )
         .child(content)
-}
-
-pub fn setting_row(label: &'static str, value: &'static str) -> impl IntoElement {
-    h_flex()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .py_3()
-        .child(label)
-        .child(value)
 }

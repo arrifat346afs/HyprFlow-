@@ -1,9 +1,11 @@
 pub mod animations;
 pub mod decoration;
 pub mod general;
+pub mod input;
 pub mod keybinds;
 pub mod layouts;
 pub mod manager;
 pub mod monitors;
+pub mod options;
 pub mod setup;
 pub mod window_rules;

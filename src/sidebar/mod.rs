@@ -33,9 +33,15 @@ impl RenderOnce for Sidebar {
             ("", Page::Decoration, "decoration", IconName::Palette),
             ("", Page::Animations, "animations", IconName::Play),
             ("SYSTEM", Page::Keybinds, "keybinds", IconName::Keyboard),
+            ("", Page::Input, "input", IconName::MousePointer2),
             ("", Page::Monitors, "monitors", IconName::Monitor),
             ("", Page::Workspaces, "workspaces", IconName::LayoutGrid),
-            ("", Page::WindowRules, "window-rules", IconName::MousePointer2),
+            (
+                "",
+                Page::WindowRules,
+                "window-rules",
+                IconName::MousePointer2,
+            ),
         ];
 
         let on_select = std::rc::Rc::new(self.on_select);

@@ -14,6 +14,7 @@ A desktop settings app for Hyprland, built with Rust and GPUI. Adjust your confi
 - **Decoration:** rounding, blur, and shadows.
 - **Animations:** animation settings and presets.
 - **Keybinds:** browse and manage keyboard shortcuts.
+- **Input:** keyboard layouts and repeat behavior, mouse sensitivity and focus, and touchpad tapping, scrolling, and drag lock.
 - **Monitors:** configure display modes, scaling, and positioning.
 - **Layout:** choose a tiling layout.
 - **Window Rules:** select a recently focused window and add persistent rules.
@@ -30,6 +31,8 @@ chmod +x HyprFlow-v0.2.0.AppImage
 HyprFlow requires Hyprland with Lua configuration support, `hyprctl` available on your `PATH`, and working graphics drivers. The AppImage targets Linux x86_64.
 
 On first use, click **Setup Configuration**. HyprFlow expects `~/.config/hypr/hyprland.lua`, creates a backup at `hyprland.lua.backup` if one does not already exist, and registers its settings under `~/.config/hypr/hyprflow/`. These paths follow `XDG_CONFIG_HOME` when set.
+
+General, Decoration, and Input read their current values from Hyprland. Use **Refresh settings** after changing your configuration elsewhere. Edits apply immediately and persist only the setting you changed, preserving other Lua entries and externally managed border colors. Input text and numeric fields use **Apply**; switches and dropdowns apply when selected. Per-device Hyprland settings can override the global Input defaults.
 
 ## Build from source
 
