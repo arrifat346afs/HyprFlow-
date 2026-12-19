@@ -6,7 +6,7 @@
 
 A desktop settings app for Hyprland, built with Rust and GPUI. Adjust your configuration through a graphical interface and save settings to HyprFlow’s managed Lua files.
 
-![HyprFlow showing general settings and a tiling preview](docs/images/hyprflow-appvault.png)
+![HyprFlow showing general settings and a tiling preview](docs/images/hyprflow-general.png)
 
 
 ## Features
