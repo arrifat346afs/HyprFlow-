@@ -8,9 +8,6 @@ A desktop settings app for Hyprland, built with Rust and GPUI. Adjust your confi
 
 ![HyprFlow showing general settings and a tiling preview](docs/images/hyprflow-appvault.png)
 
-## Available in AppVault
-
-![HyprFlow listed in AppVault](docs/images/hyprflow-appvault.png)
 
 ## Features
 
