@@ -6,7 +6,7 @@ pub struct Action {
 }
 
 impl Action {
-    fn new(label: impl Into<String>, command: impl Into<String>) -> Self {
+    pub(super) fn new(label: impl Into<String>, command: impl Into<String>) -> Self {
         Self {
             label: label.into(),
             command: command.into(),

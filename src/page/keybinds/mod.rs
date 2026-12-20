@@ -10,24 +10,31 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 
 use super::page_layout;
+pub(crate) mod hyprland;
 mod noctalia;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ActionSource {
     Custom,
     Noctalia,
+    Hyprland,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum KeybindFilter {
     All,
     Noctalia,
+    Hyprland,
     Custom,
 }
 
 fn matches_binding(shortcut: &str, command: &str, filter: KeybindFilter, query: &str) -> bool {
+    let is_noctalia = command.starts_with("noctalia msg ");
+    let is_hyprland = command.starts_with("hyprctl dispatch ");
     (filter == KeybindFilter::All
-        || (command.starts_with("noctalia msg ") == (filter == KeybindFilter::Noctalia)))
+        || (filter == KeybindFilter::Noctalia && is_noctalia)
+        || (filter == KeybindFilter::Hyprland && is_hyprland)
+        || (filter == KeybindFilter::Custom && !is_noctalia && !is_hyprland))
         && (shortcut.to_lowercase().contains(query) || command.to_lowercase().contains(query))
 }
 
@@ -204,15 +211,19 @@ pub fn render(
     let on_add = on_action.clone();
     let on_custom = on_action.clone();
     let on_noctalia = on_action.clone();
+    let on_hyprland = on_action.clone();
     let on_all_filter = on_action.clone();
     let on_noctalia_filter = on_action.clone();
+    let on_hyprland_filter = on_action.clone();
     let on_custom_filter = on_action.clone();
     let query = state.list_search.read(cx).value().to_lowercase();
     let visible: Vec<_> = state
         .bindings
         .iter()
         .enumerate()
-        .filter(|(_, binding)| matches_binding(&binding.shortcut, &binding.command, state.filter, &query))
+        .filter(|(_, binding)| {
+            matches_binding(&binding.shortcut, &binding.command, state.filter, &query)
+        })
         .collect();
     let visible_count = visible.len();
     let bindings = if visible.is_empty() {
@@ -264,6 +275,8 @@ pub fn render(
                                     .text_color(cx.theme().muted_foreground)
                                     .child(if binding.command.starts_with("noctalia msg ") {
                                         "Noctalia"
+                                    } else if binding.command.starts_with("hyprctl dispatch ") {
+                                        "Hyprland"
                                     } else {
                                         "Custom command"
                                     }),
@@ -337,7 +350,11 @@ pub fn render(
                     .find(|action| action.command == command)
                     .map(|action| action.label.as_str())
             })
-            .unwrap_or("Choose a Noctalia action");
+            .unwrap_or(match state.source {
+                ActionSource::Noctalia => "Choose a Noctalia action",
+                ActionSource::Hyprland => "Choose a Hyprland action",
+                ActionSource::Custom => "Choose an action",
+            });
         let search = state.search.clone();
         let search_focus = state.search.read(cx).focus_handle(cx);
         let actions: Vec<_> = state
@@ -345,9 +362,14 @@ pub fn render(
             .iter()
             .map(|action| (action.label.clone(), action.command.clone()))
             .collect();
+        let source_label = match state.source {
+            ActionSource::Noctalia => "Noctalia",
+            ActionSource::Hyprland => "Hyprland",
+            ActionSource::Custom => "Actions",
+        };
         let on_open = on_action.clone();
         let on_choose = on_action.clone();
-        Popover::new("noctalia-action-picker")
+        Popover::new("keybind-action-picker")
             .open(state.picker_open)
             .on_open_change(move |open, window, cx| {
                 on_open(&KeybindAction::SetPicker(*open), window, cx)
@@ -398,7 +420,7 @@ pub fn render(
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Noctalia"),
+                                    .child(source_label),
                             )
                             .children(builtins),
                     );
@@ -424,7 +446,7 @@ pub fn render(
                     .child(
                         Input::new(&search)
                             .prefix(Icon::new(IconName::Search))
-                            .aria_label("Search Noctalia actions")
+                            .aria_label("Search actions")
                             .w_full(),
                     )
                     .child(list.max_h(px(280.0)).overflow_y_scrollbar())
@@ -519,6 +541,22 @@ pub fn render(
                             } else {
                                 button.ghost()
                             }
+                        })
+                        .child({
+                            let button = Button::new("hyprland-action").label("Hyprland").on_click(
+                                move |_, window, cx| {
+                                    on_hyprland(
+                                        &KeybindAction::Source(ActionSource::Hyprland),
+                                        window,
+                                        cx,
+                                    )
+                                },
+                            );
+                            if state.source == ActionSource::Hyprland {
+                                button.primary()
+                            } else {
+                                button.ghost()
+                            }
                         }),
                 )
                 .child(
@@ -536,6 +574,8 @@ pub fn render(
                 )
                 .child(if state.source == ActionSource::Noctalia {
                     "Installed plugins must be enabled for their actions to work."
+                } else if state.source == ActionSource::Hyprland {
+                    "Actions run through hyprctl and require an active Hyprland session."
                 } else {
                     ""
                 })
@@ -645,6 +685,22 @@ pub fn render(
                                 }
                             })
                             .child({
+                                let button = Button::new("filter-hyprland")
+                                    .label("Hyprland")
+                                    .on_click(move |_, window, cx| {
+                                        on_hyprland_filter(
+                                            &KeybindAction::Filter(KeybindFilter::Hyprland),
+                                            window,
+                                            cx,
+                                        )
+                                    });
+                                if state.filter == KeybindFilter::Hyprland {
+                                    button.primary()
+                                } else {
+                                    button.ghost()
+                                }
+                            })
+                            .child({
                                 let button = Button::new("filter-custom").label("Custom").on_click(
                                     move |_, window, cx| {
                                         on_custom_filter(
@@ -674,7 +730,7 @@ pub fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::{matches_binding, shortcut_from_key, KeybindFilter};
+    use super::{KeybindFilter, matches_binding, shortcut_from_key};
     use gpui_kit::{KeyDownEvent, Keystroke, Modifiers};
 
     #[test]
@@ -717,9 +773,41 @@ mod tests {
 
     #[test]
     fn search_and_categories_filter_saved_shortcuts() {
-        assert!(matches_binding("SUPER + D", "noctalia msg panel-toggle launcher", KeybindFilter::Noctalia, "launcher"));
-        assert!(!matches_binding("SUPER + D", "noctalia msg panel-toggle launcher", KeybindFilter::Custom, ""));
-        assert!(matches_binding("SUPER + Return", "kitty", KeybindFilter::Custom, "return"));
-        assert!(!matches_binding("SUPER + Return", "kitty", KeybindFilter::All, "firefox"));
+        assert!(matches_binding(
+            "SUPER + D",
+            "noctalia msg panel-toggle launcher",
+            KeybindFilter::Noctalia,
+            "launcher"
+        ));
+        assert!(!matches_binding(
+            "SUPER + D",
+            "noctalia msg panel-toggle launcher",
+            KeybindFilter::Custom,
+            ""
+        ));
+        assert!(matches_binding(
+            "SUPER + F",
+            "hyprctl dispatch fullscreen 0",
+            KeybindFilter::Hyprland,
+            "fullscreen"
+        ));
+        assert!(!matches_binding(
+            "SUPER + F",
+            "hyprctl dispatch fullscreen 0",
+            KeybindFilter::Custom,
+            ""
+        ));
+        assert!(matches_binding(
+            "SUPER + Return",
+            "kitty",
+            KeybindFilter::Custom,
+            "return"
+        ));
+        assert!(!matches_binding(
+            "SUPER + Return",
+            "kitty",
+            KeybindFilter::All,
+            "firefox"
+        ));
     }
 }

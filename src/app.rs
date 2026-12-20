@@ -411,6 +411,17 @@ impl MainWindow {
                             self.keybinds.source = ActionSource::Noctalia;
                             self.keybinds.selected_command = Some(binding.command);
                         }
+                    } else if binding.command.starts_with("hyprctl dispatch ") {
+                        self.keybinds.actions = crate::page::keybinds::hyprland::actions();
+                        if self
+                            .keybinds
+                            .actions
+                            .iter()
+                            .any(|action| action.command == binding.command)
+                        {
+                            self.keybinds.source = ActionSource::Hyprland;
+                            self.keybinds.selected_command = Some(binding.command);
+                        }
                     }
                     self.keybinds.message = None;
                 }
@@ -469,6 +480,10 @@ impl MainWindow {
                         self.keybinds.message =
                             Some("Noctalia actions were not found on this system.".into());
                     }
+                } else if *source == ActionSource::Hyprland {
+                    self.keybinds.selected_command = None;
+                    self.keybinds.actions = crate::page::keybinds::hyprland::actions();
+                    self.keybinds.picker_open = true;
                 } else {
                     self.keybinds.picker_open = false;
                 }
@@ -477,7 +492,13 @@ impl MainWindow {
             KeybindAction::SetPicker(open) => {
                 self.keybinds.picker_open = *open;
                 if *open {
-                    self.keybinds.refresh_actions();
+                    match self.keybinds.source {
+                        ActionSource::Noctalia => self.keybinds.refresh_actions(),
+                        ActionSource::Hyprland => {
+                            self.keybinds.actions = crate::page::keybinds::hyprland::actions()
+                        }
+                        ActionSource::Custom => {}
+                    }
                 }
             }
             KeybindAction::Choose(command) => {
@@ -507,7 +528,9 @@ impl MainWindow {
         };
         let command = match self.keybinds.source {
             ActionSource::Custom => self.keybinds.command.read(cx).value().trim().to_string(),
-            ActionSource::Noctalia => self.keybinds.selected_command.clone().unwrap_or_default(),
+            ActionSource::Noctalia | ActionSource::Hyprland => {
+                self.keybinds.selected_command.clone().unwrap_or_default()
+            }
         };
         if command.is_empty() {
             self.keybinds.message = Some("Choose a Noctalia action or enter a command.".into());
