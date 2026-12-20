@@ -1,7 +1,7 @@
 use super::noctalia::Action;
 
 pub fn actions() -> Vec<Action> {
-    [
+    let mut actions: Vec<_> = [
         ("Close window", "hl.dsp.window.close()"),
         ("Toggle fullscreen", "hl.dsp.window.fullscreen()"),
         (
@@ -39,7 +39,19 @@ pub fn actions() -> Vec<Action> {
     ]
     .into_iter()
     .map(|(label, dispatcher)| Action::new(label, dispatcher))
-    .collect()
+    .collect();
+    for workspace in 1..=10 {
+        let key = workspace % 10;
+        actions.push(Action::new(
+            format!("Switch to workspace {workspace} (Mod+{key})"),
+            format!("hl.dsp.focus({{ workspace = {workspace} }})"),
+        ));
+        actions.push(Action::new(
+            format!("Move window to workspace {workspace} (Mod+Shift+{key})"),
+            format!("hl.dsp.window.move({{ workspace = {workspace} }})"),
+        ));
+    }
+    actions
 }
 
 #[cfg(test)]
@@ -60,5 +72,13 @@ mod tests {
                 .iter()
                 .any(|action| action.command == "hl.dsp.focus({ workspace = \"next\" })")
         );
+        assert!(actions.iter().any(|action| {
+            action.label == "Switch to workspace 10 (Mod+0)"
+                && action.command == "hl.dsp.focus({ workspace = 10 })"
+        }));
+        assert!(actions.iter().any(|action| {
+            action.label == "Move window to workspace 1 (Mod+Shift+1)"
+                && action.command == "hl.dsp.window.move({ workspace = 1 })"
+        }));
     }
 }

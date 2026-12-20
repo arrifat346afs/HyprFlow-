@@ -14,7 +14,7 @@ A desktop settings app for Hyprland, built with Rust and GPUI. Adjust your confi
 - **General:** window gaps, borders, and a tiling preview.
 - **Decoration:** rounding, blur, and shadows.
 - **Animations:** animation settings and presets.
-- **Keybinds:** browse and manage shortcuts, with Hyprland presets for closing/fullscreening windows, focus, moving windows, and workspace navigation.
+- **Keybinds:** browse and manage shortcuts, with Hyprland presets for window actions, focus/movement, and switching to or moving windows across workspaces 1–10 (Mod+1–9 and Mod+0).
 - **Input:** keyboard layouts and repeat behavior, mouse sensitivity and focus, and touchpad tapping, scrolling, and drag lock.
 - **Monitors:** configure display modes, scaling, and positioning.
 - **Layout:** choose a tiling layout.
