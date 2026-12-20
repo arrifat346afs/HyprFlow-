@@ -1,3 +1,5 @@
+use std::sync::{Arc, OnceLock};
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -5,6 +7,8 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 pub use crate::navigation::Page;
+
+static APP_ICON: OnceLock<Arc<Image>> = OnceLock::new();
 
 #[derive(IntoElement)]
 pub struct Sidebar {
@@ -57,12 +61,33 @@ impl RenderOnce for Sidebar {
             .p_4()
             .gap_1()
             .child(
-                div()
-                    .text_lg()
-                    .font_semibold()
-                    .px_3()
-                    .py_5()
-                    .child("Hyprland Settings"),
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .py_3()
+                    .child(
+                        img(APP_ICON
+                            .get_or_init(|| {
+                                Arc::new(Image::from_bytes(
+                                    ImageFormat::Png,
+                                    include_bytes!("../../packaging/hyprflow.png").to_vec(),
+                                ))
+                            })
+                            .clone())
+                        .size(px(64.0))
+                        .flex_shrink_0(),
+                    )
+                    .child(
+                        v_flex()
+                            .child(div().text_xl().font_semibold().child("HyprFlow"))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Hyprland Settings"),
+                            ),
+                    ),
             )
             .children(items.into_iter().map(|(heading, page, id, icon)| {
                 let on_select = on_select.clone();
