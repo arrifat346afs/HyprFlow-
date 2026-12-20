@@ -257,6 +257,11 @@ impl Render for MainWindow {
                                 crate::page::window_rules::WindowRuleAction::Refresh => {
                                     this.window_rules.refresh()
                                 }
+                                crate::page::window_rules::WindowRuleAction::Select(index) => {
+                                    if this.window_rules.windows.get(*index).is_some() {
+                                        this.window_rules.selected = *index;
+                                    }
+                                }
                                 crate::page::window_rules::WindowRuleAction::ToggleMenu => {
                                     this.window_rules.menu_open = !this.window_rules.menu_open
                                 }
@@ -264,11 +269,11 @@ impl Render for MainWindow {
                                     this.window_rules.menu_open = false;
                                     this.window_rules.message = match this
                                         .window_rules
-                                        .active
-                                        .as_ref()
+                                        .windows
+                                        .get(this.window_rules.selected)
                                     {
-                                        Some(active) => {
-                                            crate::config::window_rules::add(active, effect)
+                                        Some(selected) => {
+                                            crate::config::window_rules::add(selected, effect)
                                                 .err()
                                                 .map(|error| format!("Could not add rule: {error}"))
                                                 .or_else(|| {
@@ -276,7 +281,7 @@ impl Render for MainWindow {
                                                 })
                                         }
                                         None => Some(
-                                            "Refresh the active window before adding a rule."
+                                            "Refresh the window list before adding a rule."
                                                 .into(),
                                         ),
                                     };

@@ -3,47 +3,65 @@ use std::{fs, io, process::Command};
 use super::{manager::write_config, setup::hyprflow_dir};
 
 #[derive(Clone, Debug)]
-pub struct ActiveWindow {
+pub struct Window {
     pub class: String,
     pub title: String,
+    pub workspace: String,
 }
 
-pub fn active_window() -> io::Result<ActiveWindow> {
+/// All open windows from every workspace, most recently focused first.
+pub fn windows() -> io::Result<Vec<Window>> {
     let output = Command::new("hyprctl").args(["-j", "clients"]).output()?;
     if !output.status.success() {
         return Err(io::Error::other(
             String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         ));
     }
-    let value: serde_json::Value = serde_json::from_slice(&output.stdout)?;
-    let client = value
-        .as_array()
-        .and_then(|clients| {
-            clients
-                .iter()
-                .filter(|client| client["pid"].as_u64() != Some(u64::from(std::process::id())))
-                .min_by_key(|client| client["focusHistoryID"].as_u64().unwrap_or(u64::MAX))
-        })
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "No other Hyprland window found"))?;
-    let class = client["initialClass"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .or_else(|| client["class"].as_str())
-        .unwrap_or_default()
-        .to_owned();
-    let title = client["initialTitle"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .or_else(|| client["title"].as_str())
-        .unwrap_or_default()
-        .to_owned();
-    if class.is_empty() && title.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "No active window found",
-        ));
+    let clients: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    Ok(windows_from_clients(&clients, std::process::id()))
+}
+
+fn windows_from_clients(clients: &serde_json::Value, own_pid: u32) -> Vec<Window> {
+    let mut clients = clients.as_array().cloned().unwrap_or_default();
+    clients.sort_by_key(|client| client["focusHistoryID"].as_u64().unwrap_or(u64::MAX));
+    let mut windows: Vec<Window> = Vec::new();
+    for client in clients.iter().filter(|client| {
+        client["mapped"].as_bool().unwrap_or(true)
+            && client["pid"].as_u64() != Some(u64::from(own_pid))
+    }) {
+        let class = client["initialClass"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .or_else(|| client["class"].as_str())
+            .unwrap_or_default()
+            .to_owned();
+        let title = client["initialTitle"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .or_else(|| client["title"].as_str())
+            .unwrap_or_default()
+            .to_owned();
+        let workspace = client["workspace"]["name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if class.is_empty() && title.is_empty() {
+            continue;
+        }
+        let window = Window {
+            class,
+            title,
+            workspace,
+        };
+        // Identical class+title produce the same rule, so list each once.
+        if !windows
+            .iter()
+            .any(|existing| existing.class == window.class && existing.title == window.title)
+        {
+            windows.push(window);
+        }
     }
-    Ok(ActiveWindow { class, title })
+    windows
 }
 
 pub const EFFECTS: [(&str, &str); 5] = [
@@ -54,7 +72,7 @@ pub const EFFECTS: [(&str, &str); 5] = [
     ("no_anim", "Disable animations"),
 ];
 
-pub fn add(window: &ActiveWindow, effect: &str) -> io::Result<()> {
+pub fn add(window: &Window, effect: &str) -> io::Result<()> {
     if !EFFECTS.iter().any(|(allowed, _)| *allowed == effect) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -139,4 +157,61 @@ fn regex_escape(value: &str) -> String {
         escaped.push(character);
     }
     escaped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_windows_from_all_workspaces() {
+        let clients = serde_json::json!([
+            {
+                "pid": 11, "mapped": true, "focusHistoryID": 3,
+                "initialClass": "com.t3tools.T3Code", "initialTitle": "T3 Code",
+                "workspace": {"name": "5"}
+            },
+            {
+                "pid": 12, "mapped": true, "focusHistoryID": 0,
+                "initialClass": "zen", "initialTitle": "Zen Browser",
+                "workspace": {"name": "1"}
+            },
+            {
+                "pid": 13, "mapped": false, "focusHistoryID": 1,
+                "initialClass": "dying", "initialTitle": "Dying",
+                "workspace": {"name": "1"}
+            }
+        ]);
+        let windows = windows_from_clients(&clients, 42);
+        assert_eq!(windows.len(), 2);
+        assert_eq!(windows[0].class, "zen");
+        assert_eq!(windows[0].workspace, "1");
+        assert_eq!(windows[1].class, "com.t3tools.T3Code");
+        assert_eq!(windows[1].workspace, "5");
+    }
+
+    #[test]
+    fn skips_self_and_duplicate_windows() {
+        let clients = serde_json::json!([
+            {
+                "pid": 42, "mapped": true, "focusHistoryID": 0,
+                "initialClass": "hyprflow", "initialTitle": "HyprFlow",
+                "workspace": {"name": "3"}
+            },
+            {
+                "pid": 11, "mapped": true, "focusHistoryID": 1,
+                "initialClass": "kitty", "initialTitle": "kitty",
+                "workspace": {"name": "2"}
+            },
+            {
+                "pid": 12, "mapped": true, "focusHistoryID": 2,
+                "initialClass": "kitty", "initialTitle": "kitty",
+                "workspace": {"name": "4"}
+            }
+        ]);
+        let windows = windows_from_clients(&clients, 42);
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].class, "kitty");
+        assert_eq!(windows[0].workspace, "2");
+    }
 }

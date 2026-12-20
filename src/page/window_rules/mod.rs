@@ -1,6 +1,6 @@
 use crate::{
     components::card::SettingCard,
-    config::window_rules::{self, ActiveWindow},
+    config::window_rules::{self, Window as HyprWindow},
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::*;
@@ -10,12 +10,14 @@ use super::page_layout;
 
 pub enum WindowRuleAction {
     Refresh,
+    Select(usize),
     ToggleMenu,
     Add(&'static str),
 }
 
 pub struct WindowRulesState {
-    pub active: Option<ActiveWindow>,
+    pub windows: Vec<HyprWindow>,
+    pub selected: usize,
     pub message: Option<String>,
     pub menu_open: bool,
 }
@@ -23,7 +25,8 @@ pub struct WindowRulesState {
 impl WindowRulesState {
     pub fn new() -> Self {
         let mut state = Self {
-            active: None,
+            windows: Vec::new(),
+            selected: 0,
             message: None,
             menu_open: false,
         };
@@ -32,17 +35,38 @@ impl WindowRulesState {
     }
 
     pub fn refresh(&mut self) {
-        match window_rules::active_window() {
-            Ok(active) => {
-                self.active = Some(active);
+        self.selected = 0;
+        self.menu_open = false;
+        match window_rules::windows() {
+            Ok(windows) => {
+                self.windows = windows;
                 self.message = None;
             }
             Err(error) => {
-                self.active = None;
-                self.message = Some(format!("Could not read active window: {error}"));
+                self.windows = Vec::new();
+                self.message = Some(format!("Could not read open windows: {error}"));
             }
         }
     }
+}
+
+fn window_label(window: &HyprWindow) -> String {
+    let title = if window.title.is_empty() {
+        "(empty)"
+    } else {
+        &window.title
+    };
+    let class = if window.class.is_empty() {
+        "(empty)"
+    } else {
+        &window.class
+    };
+    let workspace = if window.workspace.is_empty() {
+        "unknown"
+    } else {
+        &window.workspace
+    };
+    format!("Workspace {workspace} · {title} · Class: {class}")
 }
 
 pub fn render(
@@ -52,26 +76,23 @@ pub fn render(
 ) -> impl IntoElement {
     let action = std::rc::Rc::new(on_action);
     let mut window_info = v_flex().gap_2();
-    if let Some(active) = &state.active {
-        window_info = window_info
-            .child(div().child(format!(
-                "Title: {}",
-                if active.title.is_empty() {
-                    "(empty)"
-                } else {
-                    &active.title
-                }
-            )))
-            .child(div().child(format!(
-                "Class: {}",
-                if active.class.is_empty() {
-                    "(empty)"
-                } else {
-                    &active.class
-                }
-            )));
-    } else {
+    if state.windows.is_empty() {
         window_info = window_info.child(div().child("No other Hyprland window detected."));
+    } else {
+        for (index, window) in state.windows.iter().enumerate() {
+            let choose = action.clone();
+            let mut row = Button::new(format!("window-{index}"))
+                .label(window_label(window))
+                .accessibility_label(window_label(window))
+                .w_full()
+                .on_click(move |_, window, cx| {
+                    choose(&WindowRuleAction::Select(index), window, cx)
+                });
+            if index == state.selected {
+                row = row.primary();
+            }
+            window_info = window_info.child(row);
+        }
     }
     let refresh = action.clone();
     let mut controls = h_flex().gap_3().items_center().child(
@@ -79,7 +100,7 @@ pub fn render(
             .label("Refresh window")
             .on_click(move |_, window, cx| refresh(&WindowRuleAction::Refresh, window, cx)),
     );
-    if state.active.is_some() {
+    if !state.windows.is_empty() {
         let toggle = action.clone();
         controls = controls.child(
             Button::new("add-window-rule")
@@ -92,7 +113,7 @@ pub fn render(
         .gap_4()
         .child(SettingCard::new(
             "Target window",
-            "Uses the most recently focused window, excluding HyprFlow.",
+            "All open windows across every workspace, excluding HyprFlow. Select one, then add a rule.",
             window_info,
         ))
         .child(controls);
