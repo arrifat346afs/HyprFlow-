@@ -400,7 +400,11 @@ impl MainWindow {
                     self.keybinds.command.update(cx, |input, cx| {
                         input.set_value(binding.command.clone(), window, cx)
                     });
-                    if binding.command.starts_with("noctalia msg ") {
+                    if binding.is_hyprland {
+                        self.keybinds.actions = crate::page::keybinds::hyprland::actions();
+                        self.keybinds.source = ActionSource::Hyprland;
+                        self.keybinds.selected_command = Some(binding.command);
+                    } else if binding.command.starts_with("noctalia msg ") {
                         self.keybinds.refresh_actions();
                         if self
                             .keybinds
@@ -409,17 +413,6 @@ impl MainWindow {
                             .any(|action| action.command == binding.command)
                         {
                             self.keybinds.source = ActionSource::Noctalia;
-                            self.keybinds.selected_command = Some(binding.command);
-                        }
-                    } else if binding.command.starts_with("hyprctl dispatch ") {
-                        self.keybinds.actions = crate::page::keybinds::hyprland::actions();
-                        if self
-                            .keybinds
-                            .actions
-                            .iter()
-                            .any(|action| action.command == binding.command)
-                        {
-                            self.keybinds.source = ActionSource::Hyprland;
                             self.keybinds.selected_command = Some(binding.command);
                         }
                     }
@@ -533,7 +526,7 @@ impl MainWindow {
             }
         };
         if command.is_empty() {
-            self.keybinds.message = Some("Choose a Noctalia action or enter a command.".into());
+            self.keybinds.message = Some("Choose an action or enter a command.".into());
             return;
         }
         if !self.configured {
@@ -551,7 +544,16 @@ impl MainWindow {
             self.keybinds
                 .bindings
                 .get(index)
-                .map(|binding| crate::config::keybinds::change(binding, Some((shortcut, &command))))
+                .map(|binding| {
+                    crate::config::keybinds::change_kind(
+                        binding,
+                        Some((
+                            shortcut,
+                            &command,
+                            self.keybinds.source == ActionSource::Hyprland,
+                        )),
+                    )
+                })
                 .unwrap_or_else(|| {
                     Err(std::io::Error::new(
                         std::io::ErrorKind::InvalidData,
@@ -559,7 +561,11 @@ impl MainWindow {
                     ))
                 })
         } else {
-            crate::config::keybinds::add(shortcut, &command)
+            if self.keybinds.source == ActionSource::Hyprland {
+                crate::config::keybinds::add_hyprland(shortcut, &command)
+            } else {
+                crate::config::keybinds::add(shortcut, &command)
+            }
         };
         if let Err(error) = result {
             self.keybinds.message = Some(format!("Could not save keybind: {error}"));

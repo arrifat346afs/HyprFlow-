@@ -8,6 +8,7 @@ const FILE: &str = "keybinds.lua";
 pub struct Binding {
     pub shortcut: String,
     pub command: String,
+    pub is_hyprland: bool,
     line_index: usize,
     original: String,
 }
@@ -47,14 +48,23 @@ fn parse_binding(line: &str, line_index: usize) -> Option<Binding> {
     let line = line.trim();
     let rest = line.strip_prefix("hl.bind(")?;
     let (shortcut, rest) = parse_string(rest)?;
-    let rest = rest.strip_prefix(", hl.dsp.exec_cmd(")?;
-    let (command, rest) = parse_string(rest)?;
-    if rest != "))" {
-        return None;
-    }
+    let (command, is_hyprland) = if let Some(rest) = rest.strip_prefix(", hl.dsp.exec_cmd(") {
+        let (command, rest) = parse_string(rest)?;
+        if rest != "))" {
+            return None;
+        }
+        (command, false)
+    } else {
+        let command = rest.strip_prefix(", ")?.strip_suffix(')')?;
+        if !command.starts_with("hl.dsp.") || command.contains('\n') {
+            return None;
+        }
+        (command.to_string(), true)
+    };
     Some(Binding {
         shortcut,
         command,
+        is_hyprland,
         line_index,
         original: line.to_string(),
     })
@@ -66,6 +76,10 @@ fn binding_line(shortcut: &str, command: &str) -> String {
         lua_string(shortcut),
         lua_string(command.trim())
     )
+}
+
+fn dispatcher_line(shortcut: &str, dispatcher: &str) -> String {
+    format!("hl.bind({}, {})", lua_string(shortcut), dispatcher)
 }
 
 fn lua_string(value: &str) -> String {
@@ -113,6 +127,41 @@ fn add_to_content(content: &str, shortcut: &str, command: &str) -> io::Result<St
     Ok(updated)
 }
 
+fn add_dispatcher_to_content(
+    content: &str,
+    shortcut: &str,
+    dispatcher: &str,
+) -> io::Result<String> {
+    if shortcut.is_empty()
+        || !dispatcher.starts_with("hl.dsp.")
+        || !dispatcher
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._{}() =\",+-".contains(c))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Invalid Hyprland dispatcher.",
+        ));
+    }
+    let prefix = format!("hl.bind({},", lua_string(shortcut));
+    if content
+        .lines()
+        .any(|line| line.trim_start().starts_with(&prefix))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "That shortcut is already in keybinds.lua.",
+        ));
+    }
+    let mut updated = content.to_owned();
+    if !updated.is_empty() && !updated.ends_with('\n') {
+        updated.push('\n');
+    }
+    updated.push_str(&dispatcher_line(shortcut, dispatcher));
+    updated.push('\n');
+    Ok(updated)
+}
+
 pub fn add(shortcut: &str, command: &str) -> io::Result<()> {
     let path = hyprflow_dir().join(FILE);
     if fs::symlink_metadata(&path)?.file_type().is_symlink() {
@@ -123,6 +172,21 @@ pub fn add(shortcut: &str, command: &str) -> io::Result<()> {
     }
     let content = fs::read_to_string(path)?;
     write_config(FILE, &add_to_content(&content, shortcut, command)?)
+}
+
+pub fn add_hyprland(shortcut: &str, dispatcher: &str) -> io::Result<()> {
+    let path = hyprflow_dir().join(FILE);
+    if fs::symlink_metadata(&path)?.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "keybinds.lua is a symlink; edit its target directly.",
+        ));
+    }
+    let content = fs::read_to_string(path)?;
+    write_config(
+        FILE,
+        &add_dispatcher_to_content(&content, shortcut, dispatcher)?,
+    )
 }
 
 pub fn list() -> io::Result<Vec<Binding>> {
@@ -140,7 +204,7 @@ pub fn list() -> io::Result<Vec<Binding>> {
 fn change_content(
     content: &str,
     binding: &Binding,
-    replacement: Option<(&str, &str)>,
+    replacement: Option<(&str, &str, bool)>,
 ) -> io::Result<String> {
     let mut lines: Vec<&str> = content.split_inclusive('\n').collect();
     let current = lines.get(binding.line_index).ok_or_else(|| {
@@ -155,11 +219,22 @@ fn change_content(
             "The binding changed on disk. Click Refresh.",
         ));
     }
-    let replacement = if let Some((shortcut, command)) = replacement {
+    let replacement = if let Some((shortcut, command, is_hyprland)) = replacement {
         if shortcut.is_empty() || command.trim().is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "Record a shortcut and enter a command.",
+            ));
+        }
+        if is_hyprland
+            && (!command.starts_with("hl.dsp.")
+                || !command
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "._{}() =\",+-".contains(c)))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Invalid Hyprland dispatcher.",
             ));
         }
         let prefix = format!("hl.bind({},", lua_string(shortcut));
@@ -171,7 +246,11 @@ fn change_content(
                 "That shortcut is already in keybinds.lua.",
             ));
         }
-        Some(binding_line(shortcut, command))
+        Some(if is_hyprland {
+            dispatcher_line(shortcut, command)
+        } else {
+            binding_line(shortcut, command)
+        })
     } else {
         None
     };
@@ -198,6 +277,13 @@ fn change_content(
 }
 
 pub fn change(binding: &Binding, replacement: Option<(&str, &str)>) -> io::Result<()> {
+    change_kind(
+        binding,
+        replacement.map(|(shortcut, command)| (shortcut, command, binding.is_hyprland)),
+    )
+}
+
+pub fn change_kind(binding: &Binding, replacement: Option<(&str, &str, bool)>) -> io::Result<()> {
     let path = hyprflow_dir().join(FILE);
     if fs::symlink_metadata(&path)?.file_type().is_symlink() {
         return Err(io::Error::new(
@@ -225,11 +311,25 @@ mod tests {
     }
 
     #[test]
+    fn adds_and_reads_direct_hyprland_dispatchers() {
+        let line =
+            add_dispatcher_to_content("-- existing binds\n", "SUPER + Q", "hl.dsp.window.close()")
+                .unwrap();
+        assert!(line.contains("hl.bind(\"SUPER + Q\", hl.dsp.window.close())"));
+        let binding = parse_binding(line.lines().last().unwrap(), 1).unwrap();
+        assert!(binding.is_hyprland);
+        assert_eq!(binding.command, "hl.dsp.window.close()");
+        assert!(add_dispatcher_to_content(&line, "SUPER + Q", "hl.dsp.window.close()").is_err());
+        assert!(add_dispatcher_to_content(&line, "SUPER + W", "os.execute('bad')").is_err());
+    }
+
+    #[test]
     fn edits_and_deletes_only_the_selected_line() {
         let content = "-- custom\nhl.bind(\"ALT + A\", custom)\nhl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"say \\\"hi\\\"\"))\n-- keep\n";
         let binding = parse_binding(content.lines().nth(2).unwrap(), 2).unwrap();
         assert_eq!(binding.command, "say \"hi\"");
-        let edited = change_content(content, &binding, Some(("SUPER + E", "files"))).unwrap();
+        let edited =
+            change_content(content, &binding, Some(("SUPER + E", "files", false))).unwrap();
         assert!(edited.contains("hl.bind(\"SUPER + E\", hl.dsp.exec_cmd(\"files\"))"));
         assert!(edited.contains("hl.bind(\"ALT + A\", custom)"));
         assert!(edited.ends_with("-- keep\n"));
@@ -239,6 +339,22 @@ mod tests {
             "-- custom\nhl.bind(\"ALT + A\", custom)\n-- keep\n"
         );
         assert!(change_content(&edited, &binding, None).is_err());
-        assert!(change_content(&edited, &fresh, Some(("ALT + A", "other"))).is_err());
+        assert!(change_content(&edited, &fresh, Some(("ALT + A", "other", false))).is_err());
+    }
+
+    #[test]
+    fn edits_a_dispatcher_without_wrapping_it_as_a_shell_command() {
+        let content = "hl.bind(\"SUPER + Q\", hl.dsp.window.close())\n";
+        let binding = parse_binding(content.lines().next().unwrap(), 0).unwrap();
+        let changed = change_content(
+            content,
+            &binding,
+            Some(("SUPER + F", "hl.dsp.window.fullscreen()", true)),
+        )
+        .unwrap();
+        assert_eq!(
+            changed,
+            "hl.bind(\"SUPER + F\", hl.dsp.window.fullscreen())\n"
+        );
     }
 }

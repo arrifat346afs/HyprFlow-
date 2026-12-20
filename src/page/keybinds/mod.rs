@@ -30,7 +30,7 @@ pub enum KeybindFilter {
 
 fn matches_binding(shortcut: &str, command: &str, filter: KeybindFilter, query: &str) -> bool {
     let is_noctalia = command.starts_with("noctalia msg ");
-    let is_hyprland = command.starts_with("hyprctl dispatch ");
+    let is_hyprland = command.starts_with("hl.dsp.");
     (filter == KeybindFilter::All
         || (filter == KeybindFilter::Noctalia && is_noctalia)
         || (filter == KeybindFilter::Hyprland && is_hyprland)
@@ -275,7 +275,7 @@ pub fn render(
                                     .text_color(cx.theme().muted_foreground)
                                     .child(if binding.command.starts_with("noctalia msg ") {
                                         "Noctalia"
-                                    } else if binding.command.starts_with("hyprctl dispatch ") {
+                                    } else if binding.command.starts_with("hl.dsp.") {
                                         "Hyprland"
                                     } else {
                                         "Custom command"
@@ -787,13 +787,13 @@ mod tests {
         ));
         assert!(matches_binding(
             "SUPER + F",
-            "hyprctl dispatch fullscreen 0",
+            "hl.dsp.window.fullscreen()",
             KeybindFilter::Hyprland,
             "fullscreen"
         ));
         assert!(!matches_binding(
             "SUPER + F",
-            "hyprctl dispatch fullscreen 0",
+            "hl.dsp.window.fullscreen()",
             KeybindFilter::Custom,
             ""
         ));

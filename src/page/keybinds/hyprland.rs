@@ -2,25 +2,43 @@ use super::noctalia::Action;
 
 pub fn actions() -> Vec<Action> {
     [
-        ("Close active window", "killactive"),
-        ("Toggle fullscreen", "fullscreen 0"),
-        ("Toggle floating", "togglefloating"),
-        ("Toggle pseudo tiling", "pseudo"),
-        ("Toggle split direction", "togglesplit"),
-        ("Pin active window", "pin"),
-        ("Focus left", "movefocus l"),
-        ("Focus right", "movefocus r"),
-        ("Focus up", "movefocus u"),
-        ("Focus down", "movefocus d"),
-        ("Move window left", "movewindow l"),
-        ("Move window right", "movewindow r"),
-        ("Move window up", "movewindow u"),
-        ("Move window down", "movewindow d"),
-        ("Next workspace", "workspace e+1"),
-        ("Previous workspace", "workspace e-1"),
+        ("Close window", "hl.dsp.window.close()"),
+        ("Toggle fullscreen", "hl.dsp.window.fullscreen()"),
+        (
+            "Toggle floating",
+            "hl.dsp.window.float({ action = \"toggle\" })",
+        ),
+        ("Toggle pseudo tiling", "hl.dsp.window.pseudo()"),
+        ("Toggle split direction", "hl.dsp.layout(\"togglesplit\")"),
+        ("Pin active window", "hl.dsp.window.pin()"),
+        ("Focus left", "hl.dsp.focus({ direction = \"left\" })"),
+        ("Focus right", "hl.dsp.focus({ direction = \"right\" })"),
+        ("Focus up", "hl.dsp.focus({ direction = \"up\" })"),
+        ("Focus down", "hl.dsp.focus({ direction = \"down\" })"),
+        (
+            "Move window left",
+            "hl.dsp.window.move({ direction = \"l\" })",
+        ),
+        (
+            "Move window right",
+            "hl.dsp.window.move({ direction = \"r\" })",
+        ),
+        (
+            "Move window up",
+            "hl.dsp.window.move({ direction = \"u\" })",
+        ),
+        (
+            "Move window down",
+            "hl.dsp.window.move({ direction = \"d\" })",
+        ),
+        ("Next workspace", "hl.dsp.focus({ workspace = \"next\" })"),
+        (
+            "Previous workspace",
+            "hl.dsp.focus({ workspace = \"previous\" })",
+        ),
     ]
     .into_iter()
-    .map(|(label, dispatcher)| Action::new(label, format!("hyprctl dispatch {dispatcher}")))
+    .map(|(label, dispatcher)| Action::new(label, dispatcher))
     .collect()
 }
 
@@ -32,15 +50,15 @@ mod tests {
     fn includes_window_and_workspace_dispatchers() {
         let actions = actions();
         assert!(actions.iter().any(|action| {
-            action.label == "Close active window" && action.command == "hyprctl dispatch killactive"
+            action.label == "Close window" && action.command == "hl.dsp.window.close()"
         }));
         assert!(actions.iter().any(|action| {
-            action.label == "Toggle fullscreen" && action.command == "hyprctl dispatch fullscreen 0"
+            action.label == "Toggle fullscreen" && action.command == "hl.dsp.window.fullscreen()"
         }));
         assert!(
             actions
                 .iter()
-                .any(|action| action.command == "hyprctl dispatch workspace e+1")
+                .any(|action| action.command == "hl.dsp.focus({ workspace = \"next\" })")
         );
     }
 }
