@@ -13,13 +13,15 @@ static APP_ICON: OnceLock<Arc<Image>> = OnceLock::new();
 #[derive(IntoElement)]
 pub struct Sidebar {
     selected: Page,
+    opacity: f32,
     on_select: Box<dyn Fn(Page, &mut App)>,
 }
 
 impl Sidebar {
-    pub fn new(selected: Page, on_select: impl Fn(Page, &mut App) + 'static) -> Self {
+    pub fn new(selected: Page, opacity: f32, on_select: impl Fn(Page, &mut App) + 'static) -> Self {
         Self {
             selected,
+            opacity,
             on_select: Box::new(on_select),
         }
     }
@@ -46,6 +48,12 @@ impl RenderOnce for Sidebar {
                 "window-rules",
                 IconName::MousePointer2,
             ),
+            (
+                "PREFERENCES",
+                Page::Appearance,
+                "appearance",
+                IconName::Palette,
+            ),
         ];
 
         let on_select = std::rc::Rc::new(self.on_select);
@@ -55,7 +63,7 @@ impl RenderOnce for Sidebar {
             .h_full()
             .justify_start()
             .flex_shrink_0()
-            .bg(cx.theme().sidebar)
+            .bg(cx.theme().sidebar.opacity(self.opacity))
             .border_r_1()
             .border_color(cx.theme().border)
             .p_4()

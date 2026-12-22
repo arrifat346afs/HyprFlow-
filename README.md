@@ -22,11 +22,11 @@ A desktop settings app for Hyprland, built with Rust and GPUI. Adjust your confi
 
 ## Install
 
-Download the versioned AppImage from [GitHub Releases](https://github.com/arrifat346afs/HyprFlow-/releases), make it executable, and launch it from your Hyprland session. Replace `v0.4.0` below with the version you downloaded:
+Download the versioned AppImage from [GitHub Releases](https://github.com/arrifat346afs/HyprFlow-/releases), make it executable, and launch it from your Hyprland session. Replace `v0.5.0` below with the version you downloaded:
 
 ```sh
-chmod +x HyprFlow-v0.4.0.AppImage
-./HyprFlow-v0.4.0.AppImage
+chmod +x HyprFlow-v0.5.0.AppImage
+./HyprFlow-v0.5.0.AppImage
 ```
 
 HyprFlow requires Hyprland with Lua configuration support, `hyprctl` available on your `PATH`, and working graphics drivers. The AppImage targets Linux x86_64.
@@ -56,9 +56,9 @@ cargo build --locked --release
 
 ## Publish an AppImage
 
-The [Build AppImage workflow](.github/workflows/appimage.yml) runs manually. In GitHub, open **Actions → Build AppImage → Run workflow**, select `main`, and enter a release tag such as `v0.4.0`. After a successful build, the workflow uploads the AppImage as an Actions artifact and attaches it to a GitHub Release.
+The [Build AppImage workflow](.github/workflows/appimage.yml) runs manually. In GitHub, open **Actions → Build AppImage → Run workflow**, select `main`, and enter a release tag such as `v0.5.0`. After a successful build, the workflow uploads the AppImage as an Actions artifact and attaches it to a GitHub Release.
 
-Release filenames include the tag: for example, `HyprFlow-v0.4.0.AppImage` and `HyprFlow-v0.4.0.AppImage.zsync`. Each build embeds update information pointing to the latest GitHub Release, using a filename pattern that matches future versions. Compatible AppImage managers can use these to discover and download updates. The AppImage also includes a root `.DirIcon` and AppStream metadata with the project's GitHub URL.
+Release filenames include the tag: for example, `HyprFlow-v0.5.0.AppImage` and `HyprFlow-v0.5.0.AppImage.zsync`. Each build embeds update information pointing to the latest GitHub Release, using a filename pattern that matches future versions. Compatible AppImage managers can use these to discover and download updates. The AppImage also includes a root `.DirIcon` and AppStream metadata with the project's GitHub URL.
 
 ## App icon
 

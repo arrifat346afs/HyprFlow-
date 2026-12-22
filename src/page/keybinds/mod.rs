@@ -664,7 +664,7 @@ pub fn render(
                     .rounded_xl()
                     .border_1()
                     .border_color(cx.theme().border)
-                    .bg(cx.theme().group_box)
+                    .bg(SettingCard::background(cx))
                     .child(
                         h_flex()
                             .gap_2()

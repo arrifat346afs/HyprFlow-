@@ -150,7 +150,7 @@ pub fn render(
             .rounded_xl()
             .border_1()
             .border_color(cx.theme().border)
-            .bg(cx.theme().group_box);
+            .bg(SettingCard::background(cx));
         for (index, monitor) in state.monitors.iter().enumerate() {
             let selected = state.selected.as_deref() == Some(monitor.name.as_str());
             let label = if state.use_model && !monitor.model.is_empty() {

@@ -2,6 +2,9 @@ use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::{ ActiveTheme, v_flex };
 use gpui_kit::*;
 
+pub struct BackgroundOpacity(pub Entity<gpui_kit::base::slider::SliderState>);
+impl Global for BackgroundOpacity {}
+
 #[derive(IntoElement)]
 pub struct SettingCard {
     title: SharedString,
@@ -10,6 +13,15 @@ pub struct SettingCard {
 }
 
 impl SettingCard {
+    pub fn background(cx: &App) -> Hsla {
+        let opacity = cx.global::<BackgroundOpacity>().0.read(cx).value().start();
+        let base = cx.theme().background.opacity(opacity).a;
+        // The panel already supplies base alpha. The card adds (1 - base) * alpha.
+        let mut color = cx.theme().group_box;
+        color.a = 0.1 / (1.0 - base).max(0.1);
+        color
+    }
+
     pub fn new(
         title: impl Into<SharedString>,
         description: impl Into<SharedString>,
@@ -32,7 +44,7 @@ impl RenderOnce for SettingCard {
             .rounded_xl()
             .border_1()
             .border_color(cx.theme().border)
-            .bg(cx.theme().group_box)
+            .bg(Self::background(cx))
             .child(
                 v_flex()
                     .gap_1()

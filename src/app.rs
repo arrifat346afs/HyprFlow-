@@ -47,6 +47,7 @@ pub struct MainWindow {
     layout: crate::page::workspaces::LayoutState,
     window_rules: crate::page::window_rules::WindowRulesState,
     input: crate::page::input::InputSettingsState,
+    appearance: crate::page::appearance::AppearanceState,
 }
 
 impl Render for MainWindow {
@@ -69,6 +70,21 @@ impl Render for MainWindow {
                     &self.general,
                     self.decoration.rounding_value(cx),
                     cx,
+                )
+                .into_any_element(),
+                Page::Appearance => crate::page::appearance::render(
+                    &self.appearance,
+                    cx,
+                    cx.listener(|this, _, _, cx| {
+                        let path = this.appearance.path(cx);
+                        this.appearance.error =
+                            crate::page::appearance::apply_theme(&path, cx).err();
+                        if this.appearance.error.is_none() {
+                            this.appearance.error =
+                                this.appearance.save(cx).err().map(|e| e.to_string());
+                        }
+                        cx.notify();
+                    }),
                 )
                 .into_any_element(),
                 Page::Monitors => crate::page::monitors::render(
@@ -304,7 +320,7 @@ impl Render for MainWindow {
         h_flex()
             .size_full()
             .items_start()
-            .child(Sidebar::new(self.selected, move |page, cx| {
+            .child(Sidebar::new(self.selected, self.appearance.opacity(cx), move |page, cx| {
                 on_select
                     .update(cx, |this, cx| {
                         this.selected = page;
@@ -319,7 +335,7 @@ impl Render for MainWindow {
                 v_flex()
                     .flex_1()
                     .h_full()
-                    .bg(cx.theme().background)
+                    .bg(cx.theme().background.opacity(self.appearance.opacity(cx)))
                     .min_w_0()
                     .overflow_y_scrollbar()
                     .when(matches!(self.selected, Page::General | Page::Decoration), |this| this.child(
@@ -342,6 +358,61 @@ impl Render for MainWindow {
 }
 
 impl MainWindow {
+    fn start_theme_watch(&mut self, cx: &mut Context<Self>) {
+        let state = cx.entity().downgrade();
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |_, cx| {
+            let mut observed: Option<(String, Result<Vec<u8>, String>)> = None;
+            loop {
+                executor.timer(std::time::Duration::from_millis(500)).await;
+                let Ok(path) = state.update(cx, |this, cx| this.appearance.path(cx)) else {
+                    break;
+                };
+                if path.is_empty() {
+                    observed = None;
+                    continue;
+                }
+                let read_path = path.clone();
+                let contents = executor
+                    .spawn(async move {
+                        std::fs::read(&read_path)
+                            .map_err(|error| format!("Could not reload theme file: {error}"))
+                    })
+                    .await;
+                if observed
+                    .as_ref()
+                    .is_some_and(|(old_path, old)| old_path == &path && old == &contents)
+                {
+                    continue;
+                }
+                observed = Some((path.clone(), contents.clone()));
+                if state
+                    .update(cx, |this, cx| {
+                        if this.appearance.path(cx) != path {
+                            return;
+                        }
+                        this.appearance.error = match contents {
+                            Ok(bytes) => std::str::from_utf8(&bytes)
+                                .map_err(|error| format!("Invalid theme text: {error}"))
+                                .and_then(crate::page::appearance::parse_theme)
+                                .map(|config| {
+                                    let config = std::rc::Rc::new(config);
+                                    Theme::update(cx, |theme| theme.apply_config(&config));
+                                })
+                                .err(),
+                            Err(error) => Some(error),
+                        };
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     fn select_layout(&mut self, name: &str, cx: &mut Context<Self>) {
         if !self.configured {
             if let Err(error) = setup::setup() {
@@ -805,11 +876,12 @@ pub fn run() {
                 title: Some("HyprFlow".into()),
                 ..Default::default()
             }),
+            window_background: WindowBackgroundAppearance::Transparent,
             app_id: Some("hyprflow".into()),
             ..Default::default()
         };
-        gpui_kit::open_window(option, cx, |window, cx| {
-            cx.new(|cx| {
+        cx.open_window(option, |window, cx| {
+            let view = cx.new(|cx| {
                 let (animation_config, animation_load_error) =
                     match crate::config::animations::AnimationsConfig::load() {
                         Ok(config) => (config, None),
@@ -838,6 +910,7 @@ pub fn run() {
                     layout: crate::page::workspaces::LayoutState::new(),
                     window_rules: crate::page::window_rules::WindowRulesState::new(),
                     input: crate::page::input::InputSettingsState::new(window, cx),
+                    appearance: crate::page::appearance::AppearanceState::new(window, cx),
                     setup_error: None,
                 };
 
@@ -845,6 +918,23 @@ pub fn run() {
                 main_window.subscribe_general_sliders(cx);
                 main_window.subscribe_animation_sliders(cx);
                 main_window.subscribe_animation_styles(cx);
+                let path = main_window.appearance.path(cx);
+                if !path.is_empty() {
+                    main_window.appearance.error =
+                        crate::page::appearance::apply_theme(&path, cx).err();
+                }
+                main_window.start_theme_watch(cx);
+                cx.subscribe(
+                    &main_window.appearance.opacity,
+                    |this, _, event: &SliderEvent, cx| {
+                        if matches!(event, SliderEvent::Release(_)) {
+                            this.appearance.error =
+                                this.appearance.save(cx).err().map(|e| e.to_string());
+                        }
+                        cx.notify();
+                    },
+                )
+                .detach();
                 cx.subscribe(
                     &main_window.keybinds.search,
                     |_, _, event: &InputEvent, cx| {
@@ -865,7 +955,9 @@ pub fn run() {
                 .detach();
 
                 main_window
-            })
+            });
+            // GPUI Kit otherwise paints an opaque theme background behind both panels.
+            cx.new(|cx| gpui_kit::base::Root::new(view, window, cx).bg(transparent_black()))
         })
         .expect("Failed to open window");
 

@@ -9,6 +9,7 @@ pub enum Page {
     Input,
     WindowRules,
     Workspaces,
+    Appearance,
 }
 
 impl Page {
@@ -22,6 +23,7 @@ impl Page {
             Self::Input => "Input",
             Self::WindowRules => "Window Rules",
             Self::Workspaces => "Layout",
+            Self::Appearance => "Appearance",
         }
     }
 }

@@ -2,6 +2,7 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 
 pub mod animations;
+pub mod appearance;
 pub mod decoration;
 pub mod general;
 pub mod input;
