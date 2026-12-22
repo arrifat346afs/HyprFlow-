@@ -281,8 +281,7 @@ impl Render for MainWindow {
                                                 })
                                         }
                                         None => Some(
-                                            "Refresh the window list before adding a rule."
-                                                .into(),
+                                            "Refresh the window list before adding a rule.".into(),
                                         ),
                                     };
                                 }
@@ -404,6 +403,9 @@ impl MainWindow {
                     self.keybinds.shortcut = Some(binding.shortcut);
                     self.keybinds.command.update(cx, |input, cx| {
                         input.set_value(binding.command.clone(), window, cx)
+                    });
+                    self.keybinds.description.update(cx, |input, cx| {
+                        input.set_value(binding.description.clone(), window, cx)
                     });
                     if binding.is_hyprland {
                         self.keybinds.actions = crate::page::keybinds::hyprland::actions();
@@ -530,6 +532,13 @@ impl MainWindow {
                 self.keybinds.selected_command.clone().unwrap_or_default()
             }
         };
+        let description = self
+            .keybinds
+            .description
+            .read(cx)
+            .value()
+            .trim()
+            .to_string();
         if command.is_empty() {
             self.keybinds.message = Some("Choose an action or enter a command.".into());
             return;
@@ -556,6 +565,7 @@ impl MainWindow {
                             shortcut,
                             &command,
                             self.keybinds.source == ActionSource::Hyprland,
+                            &description,
                         )),
                     )
                 })
@@ -567,9 +577,9 @@ impl MainWindow {
                 })
         } else {
             if self.keybinds.source == ActionSource::Hyprland {
-                crate::config::keybinds::add_hyprland(shortcut, &command)
+                crate::config::keybinds::add_hyprland(shortcut, &command, &description)
             } else {
-                crate::config::keybinds::add(shortcut, &command)
+                crate::config::keybinds::add(shortcut, &command, &description)
             }
         };
         if let Err(error) = result {

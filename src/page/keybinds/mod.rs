@@ -43,6 +43,7 @@ pub struct KeybindsState {
     pub recording: bool,
     pub shortcut: Option<String>,
     pub command: Entity<InputState>,
+    pub description: Entity<InputState>,
     pub search: Entity<InputState>,
     pub list_search: Entity<InputState>,
     pub filter: KeybindFilter,
@@ -71,6 +72,7 @@ impl KeybindsState {
             recording: false,
             shortcut: None,
             command: cx.new(|cx| InputState::new(window, cx).placeholder("e.g. kitty")),
+            description: cx.new(|cx| InputState::new(window, cx).placeholder("e.g. Open terminal")),
             search: cx
                 .new(|cx| InputState::new(window, cx).placeholder("Search Noctalia actions...")),
             list_search: cx.new(|cx| InputState::new(window, cx).placeholder("Search keybinds...")),
@@ -97,6 +99,8 @@ impl KeybindsState {
         self.selected_command = None;
         self.picker_open = false;
         self.command
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.description
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.search
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -273,12 +277,14 @@ pub fn render(
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child(if binding.command.starts_with("noctalia msg ") {
-                                        "Noctalia"
+                                    .child(if !binding.description.is_empty() {
+                                        binding.description.clone()
+                                    } else if binding.command.starts_with("noctalia msg ") {
+                                        "Noctalia".to_string()
                                     } else if binding.command.starts_with("hl.dsp.") {
-                                        "Hyprland"
+                                        "Hyprland".to_string()
                                     } else {
-                                        "Custom command"
+                                        "Custom command".to_string()
                                     }),
                             ),
                     )
@@ -571,6 +577,17 @@ pub fn render(
                             },
                         ))
                         .child(div().flex_1().min_w_0().child(action_field)),
+                )
+                .child(
+                    h_flex()
+                        .gap_3()
+                        .items_center()
+                        .child(div().w(px(88.0)).text_sm().child("Description"))
+                        .child(
+                            Input::new(&state.description)
+                                .aria_label("Keybind description")
+                                .w_full(),
+                        ),
                 )
                 .child(if state.source == ActionSource::Noctalia {
                     "Installed plugins must be enabled for their actions to work."

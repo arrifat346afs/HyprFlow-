@@ -9,6 +9,7 @@ pub struct Binding {
     pub shortcut: String,
     pub command: String,
     pub is_hyprland: bool,
+    pub description: String,
     line_index: usize,
     original: String,
 }
@@ -48,38 +49,68 @@ fn parse_binding(line: &str, line_index: usize) -> Option<Binding> {
     let line = line.trim();
     let rest = line.strip_prefix("hl.bind(")?;
     let (shortcut, rest) = parse_string(rest)?;
-    let (command, is_hyprland) = if let Some(rest) = rest.strip_prefix(", hl.dsp.exec_cmd(") {
-        let (command, rest) = parse_string(rest)?;
-        if rest != "))" {
-            return None;
-        }
-        (command, false)
-    } else {
-        let command = rest.strip_prefix(", ")?.strip_suffix(')')?;
-        if !command.starts_with("hl.dsp.") || command.contains('\n') {
-            return None;
-        }
-        (command.to_string(), true)
-    };
+    let (command, is_hyprland, description) =
+        if let Some(rest) = rest.strip_prefix(", hl.dsp.exec_cmd(") {
+            let (command, rest) = parse_string(rest)?;
+            let description = if let Some(options) = rest.strip_prefix("), { description = ") {
+                let (description, tail) = parse_string(options)?;
+                if tail != " })" {
+                    return None;
+                }
+                description
+            } else {
+                if rest != "))" {
+                    return None;
+                }
+                String::new()
+            };
+            (command, false, description)
+        } else {
+            let command = rest.strip_prefix(", ")?;
+            let (command, description) =
+                if let Some((command, options)) = command.split_once(", { description = ") {
+                    let (description, tail) = parse_string(options)?;
+                    if tail != " })" {
+                        return None;
+                    }
+                    (command, description)
+                } else {
+                    (command.strip_suffix(')')?, String::new())
+                };
+            if !command.starts_with("hl.dsp.") || command.contains('\n') {
+                return None;
+            }
+            (command.to_string(), true, description)
+        };
     Some(Binding {
         shortcut,
         command,
         is_hyprland,
+        description,
         line_index,
         original: line.to_string(),
     })
 }
 
-fn binding_line(shortcut: &str, command: &str) -> String {
-    format!(
-        "hl.bind({}, hl.dsp.exec_cmd({}))",
-        lua_string(shortcut),
-        lua_string(command.trim())
+fn binding_line(shortcut: &str, command: &str, description: &str) -> String {
+    bind_line(
+        shortcut,
+        &format!("hl.dsp.exec_cmd({})", lua_string(command.trim())),
+        description,
     )
 }
 
-fn dispatcher_line(shortcut: &str, dispatcher: &str) -> String {
-    format!("hl.bind({}, {})", lua_string(shortcut), dispatcher)
+fn dispatcher_line(shortcut: &str, dispatcher: &str, description: &str) -> String {
+    bind_line(shortcut, dispatcher, description)
+}
+
+fn bind_line(shortcut: &str, action: &str, description: &str) -> String {
+    let options = if description.trim().is_empty() {
+        String::new()
+    } else {
+        format!(", {{ description = {} }}", lua_string(description.trim()))
+    };
+    format!("hl.bind({}, {action}{options})", lua_string(shortcut))
 }
 
 fn lua_string(value: &str) -> String {
@@ -101,7 +132,12 @@ fn lua_string(value: &str) -> String {
     quoted
 }
 
-fn add_to_content(content: &str, shortcut: &str, command: &str) -> io::Result<String> {
+fn add_to_content(
+    content: &str,
+    shortcut: &str,
+    command: &str,
+    description: &str,
+) -> io::Result<String> {
     if shortcut.is_empty() || command.trim().is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -122,7 +158,7 @@ fn add_to_content(content: &str, shortcut: &str, command: &str) -> io::Result<St
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
-    updated.push_str(&binding_line(shortcut, command));
+    updated.push_str(&binding_line(shortcut, command, description));
     updated.push('\n');
     Ok(updated)
 }
@@ -131,6 +167,7 @@ fn add_dispatcher_to_content(
     content: &str,
     shortcut: &str,
     dispatcher: &str,
+    description: &str,
 ) -> io::Result<String> {
     if shortcut.is_empty()
         || !dispatcher.starts_with("hl.dsp.")
@@ -157,24 +194,12 @@ fn add_dispatcher_to_content(
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
-    updated.push_str(&dispatcher_line(shortcut, dispatcher));
+    updated.push_str(&dispatcher_line(shortcut, dispatcher, description));
     updated.push('\n');
     Ok(updated)
 }
 
-pub fn add(shortcut: &str, command: &str) -> io::Result<()> {
-    let path = hyprflow_dir().join(FILE);
-    if fs::symlink_metadata(&path)?.file_type().is_symlink() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "keybinds.lua is a symlink; edit its target directly.",
-        ));
-    }
-    let content = fs::read_to_string(path)?;
-    write_config(FILE, &add_to_content(&content, shortcut, command)?)
-}
-
-pub fn add_hyprland(shortcut: &str, dispatcher: &str) -> io::Result<()> {
+pub fn add(shortcut: &str, command: &str, description: &str) -> io::Result<()> {
     let path = hyprflow_dir().join(FILE);
     if fs::symlink_metadata(&path)?.file_type().is_symlink() {
         return Err(io::Error::new(
@@ -185,7 +210,22 @@ pub fn add_hyprland(shortcut: &str, dispatcher: &str) -> io::Result<()> {
     let content = fs::read_to_string(path)?;
     write_config(
         FILE,
-        &add_dispatcher_to_content(&content, shortcut, dispatcher)?,
+        &add_to_content(&content, shortcut, command, description)?,
+    )
+}
+
+pub fn add_hyprland(shortcut: &str, dispatcher: &str, description: &str) -> io::Result<()> {
+    let path = hyprflow_dir().join(FILE);
+    if fs::symlink_metadata(&path)?.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "keybinds.lua is a symlink; edit its target directly.",
+        ));
+    }
+    let content = fs::read_to_string(path)?;
+    write_config(
+        FILE,
+        &add_dispatcher_to_content(&content, shortcut, dispatcher, description)?,
     )
 }
 
@@ -204,7 +244,7 @@ pub fn list() -> io::Result<Vec<Binding>> {
 fn change_content(
     content: &str,
     binding: &Binding,
-    replacement: Option<(&str, &str, bool)>,
+    replacement: Option<(&str, &str, bool, &str)>,
 ) -> io::Result<String> {
     let mut lines: Vec<&str> = content.split_inclusive('\n').collect();
     let current = lines.get(binding.line_index).ok_or_else(|| {
@@ -219,7 +259,7 @@ fn change_content(
             "The binding changed on disk. Click Refresh.",
         ));
     }
-    let replacement = if let Some((shortcut, command, is_hyprland)) = replacement {
+    let replacement = if let Some((shortcut, command, is_hyprland, description)) = replacement {
         if shortcut.is_empty() || command.trim().is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -247,9 +287,9 @@ fn change_content(
             ));
         }
         Some(if is_hyprland {
-            dispatcher_line(shortcut, command)
+            dispatcher_line(shortcut, command, description)
         } else {
-            binding_line(shortcut, command)
+            binding_line(shortcut, command, description)
         })
     } else {
         None
@@ -279,11 +319,14 @@ fn change_content(
 pub fn change(binding: &Binding, replacement: Option<(&str, &str)>) -> io::Result<()> {
     change_kind(
         binding,
-        replacement.map(|(shortcut, command)| (shortcut, command, binding.is_hyprland)),
+        replacement.map(|(shortcut, command)| (shortcut, command, binding.is_hyprland, "")),
     )
 }
 
-pub fn change_kind(binding: &Binding, replacement: Option<(&str, &str, bool)>) -> io::Result<()> {
+pub fn change_kind(
+    binding: &Binding,
+    replacement: Option<(&str, &str, bool, &str)>,
+) -> io::Result<()> {
     let path = hyprflow_dir().join(FILE);
     if fs::symlink_metadata(&path)?.file_type().is_symlink() {
         return Err(io::Error::new(
@@ -302,25 +345,42 @@ mod tests {
     #[test]
     fn keeps_existing_lua_and_escapes_commands() {
         let existing = "-- custom bind\nhl.bind(\"ALT + A\", custom)";
-        let result = add_to_content(existing, "SUPER + Q", "notify-send \"hi\"\\there").unwrap();
+        let result = add_to_content(
+            existing,
+            "SUPER + Q",
+            "notify-send \"hi\"\\there",
+            "Open app",
+        )
+        .unwrap();
         assert!(result.starts_with(existing));
         assert!(result.contains(
-            "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"notify-send \\\"hi\\\"\\\\there\"))"
+            "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"notify-send \\\"hi\\\"\\\\there\"), { description = \"Open app\" })"
         ));
-        assert!(add_to_content(&result, "SUPER + Q", "other").is_err());
+        assert!(add_to_content(&result, "SUPER + Q", "other", "").is_err());
+        let binding = parse_binding(result.lines().last().unwrap(), 1).unwrap();
+        assert_eq!(binding.description, "Open app");
     }
 
     #[test]
     fn adds_and_reads_direct_hyprland_dispatchers() {
-        let line =
-            add_dispatcher_to_content("-- existing binds\n", "SUPER + Q", "hl.dsp.window.close()")
-                .unwrap();
-        assert!(line.contains("hl.bind(\"SUPER + Q\", hl.dsp.window.close())"));
+        let line = add_dispatcher_to_content(
+            "-- existing binds\n",
+            "SUPER + Q",
+            "hl.dsp.window.close()",
+            "Close window",
+        )
+        .unwrap();
+        assert!(line.contains(
+            "hl.bind(\"SUPER + Q\", hl.dsp.window.close(), { description = \"Close window\" })"
+        ));
         let binding = parse_binding(line.lines().last().unwrap(), 1).unwrap();
         assert!(binding.is_hyprland);
         assert_eq!(binding.command, "hl.dsp.window.close()");
-        assert!(add_dispatcher_to_content(&line, "SUPER + Q", "hl.dsp.window.close()").is_err());
-        assert!(add_dispatcher_to_content(&line, "SUPER + W", "os.execute('bad')").is_err());
+        assert_eq!(binding.description, "Close window");
+        assert!(
+            add_dispatcher_to_content(&line, "SUPER + Q", "hl.dsp.window.close()", "").is_err()
+        );
+        assert!(add_dispatcher_to_content(&line, "SUPER + W", "os.execute('bad')", "").is_err());
     }
 
     #[test]
@@ -328,9 +388,15 @@ mod tests {
         let content = "-- custom\nhl.bind(\"ALT + A\", custom)\nhl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"say \\\"hi\\\"\"))\n-- keep\n";
         let binding = parse_binding(content.lines().nth(2).unwrap(), 2).unwrap();
         assert_eq!(binding.command, "say \"hi\"");
-        let edited =
-            change_content(content, &binding, Some(("SUPER + E", "files", false))).unwrap();
-        assert!(edited.contains("hl.bind(\"SUPER + E\", hl.dsp.exec_cmd(\"files\"))"));
+        let edited = change_content(
+            content,
+            &binding,
+            Some(("SUPER + E", "files", false, "Open files")),
+        )
+        .unwrap();
+        assert!(edited.contains(
+            "hl.bind(\"SUPER + E\", hl.dsp.exec_cmd(\"files\"), { description = \"Open files\" })"
+        ));
         assert!(edited.contains("hl.bind(\"ALT + A\", custom)"));
         assert!(edited.ends_with("-- keep\n"));
         let fresh = parse_binding(edited.lines().nth(2).unwrap(), 2).unwrap();
@@ -339,7 +405,7 @@ mod tests {
             "-- custom\nhl.bind(\"ALT + A\", custom)\n-- keep\n"
         );
         assert!(change_content(&edited, &binding, None).is_err());
-        assert!(change_content(&edited, &fresh, Some(("ALT + A", "other", false))).is_err());
+        assert!(change_content(&edited, &fresh, Some(("ALT + A", "other", false, ""))).is_err());
     }
 
     #[test]
@@ -349,12 +415,17 @@ mod tests {
         let changed = change_content(
             content,
             &binding,
-            Some(("SUPER + F", "hl.dsp.window.fullscreen()", true)),
+            Some((
+                "SUPER + F",
+                "hl.dsp.window.fullscreen()",
+                true,
+                "Toggle fullscreen",
+            )),
         )
         .unwrap();
         assert_eq!(
             changed,
-            "hl.bind(\"SUPER + F\", hl.dsp.window.fullscreen())\n"
+            "hl.bind(\"SUPER + F\", hl.dsp.window.fullscreen(), { description = \"Toggle fullscreen\" })\n"
         );
     }
 }
